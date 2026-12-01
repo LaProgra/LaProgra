@@ -29,6 +29,25 @@ select vault.create_secret('<SWIFTAIR_CRON_SECRET>', 'swiftair_sync_cron_secret'
 --   select name, created_at, updated_at from vault.secrets where name like 'swiftair_%';
 -- ─────────────────────────────────────────────────────────────────────────────
 
+-- Lease para que no haya dos sincronizaciones de cron a la vez. Si una tanda
+-- se alarga más de un minuto (o el worker muere a medias), la siguiente
+-- ejecución no arranca hasta que caduque el lease, nunca se quedan colgadas.
+create or replace function public.try_scheduled_sync_lease(lease_seconds int default 300)
+returns boolean
+language sql
+security definer
+set search_path = public, pg_temp
+as $$
+  insert into public.sync_locks (name, locked_until)
+  values ('swiftair_cron', now() + make_interval(secs => greatest(lease_seconds, 60)))
+  on conflict (name) do update
+    set locked_until = excluded.locked_until
+    where public.sync_locks.locked_until < now()
+  returning true;
+$$;
+
+revoke all on function public.try_scheduled_sync_lease(int) from public, anon, authenticated;
+
 select cron.unschedule(jobid)
 from cron.job
 where jobname = 'sync-swiftair-schedules-every-minute';
@@ -37,6 +56,7 @@ select cron.schedule(
   'sync-swiftair-schedules-every-minute',
   '* * * * *',
   $$
+    -- El AND cortocircuita: si el lease no se obtiene no se dispara la petición.
     select net.http_post(
       url := (select decrypted_secret from vault.decrypted_secrets where name = 'swiftair_sync_project_url') || '/functions/v1/swiftair-sync',
       headers := jsonb_build_object(
@@ -44,6 +64,8 @@ select cron.schedule(
         'x-swiftair-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'swiftair_sync_cron_secret')
       ),
       body := '{"mode":"cron"}'::jsonb
-    );
+    )
+    from (select public.try_scheduled_sync_lease() as acquired) as lease
+    where lease.acquired;
   $$
 );
