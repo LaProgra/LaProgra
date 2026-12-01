@@ -1,8 +1,13 @@
 -- Sync de Swiftair: reemplazo del presente/futuro + poda del pasado por edad.
 --
 -- Definiciones:
---   · pasado  = cualquier evento con starts_at anterior al instante actual.
---   · futuro  = starts_at >= now(). Es el único tramo que se reemplaza.
+--   · pasado  = starts_at <= now(). Incluye el evento que está ocurriendo en
+--     este instante, para que no se borre si el feed lo retira mientras se
+--     está volando.
+--   · futuro  = starts_at > now(). Es el único tramo que se reemplaza.
+--   · Los eventos de día completo no traen hora (starts_at nulo): se ordenan
+--     por su fecha a las 00:00 UTC, así un día libre de hoy cuenta como
+--     presente y uno de mañana como futuro.
 --   · pasado > p_retention_days (90 por defecto) se borra.
 --     El pasado reciente NO se toca: ya ocurrió y no debe cambiar.
 --
@@ -48,19 +53,38 @@ begin
     raise exception 'user_required' using errcode = '22023';
   end if;
 
-  -- 1) Poda: pasado (anterior a ahora) que excede la retención. No depende del
-  --    feed: si Swiftair lo retiró de su ICS, aquí se borra igual.
+  -- 1) Poda: pasado que excede la retención. No depende del feed: si Swiftair
+  --    lo retiró de su ICS, aquí se borra igual. Los de día completo se miden
+  --    por su fecha (00:00 UTC).
   delete from public.schedule_events e
     using public.swiftair_synced_events s
    where s.schedule_event_id = e.id
      and s.user_id = v_user
-     and e.starts_at is not null
-     and e.starts_at < v_retention_start;
+     and (
+           select coalesce(e.starts_at,
+                           make_timestamptz(e.year, e.month, e.day, 0, 0, 0, 'UTC'))
+         ) < v_retention_start;
   get diagnostics v_deleted_expired = row_count;
 
-  -- Huellas del futuro guardado (starts_at >= now). Se usa concat (no
-  -- concat_ws) para que un firma_at nulo deje su hueco y no desplace los
-  -- campos siguientes al comparar con la huella entrante.
+  -- Claves congeladas en el pasado (incluye lo que está ocurriendo y los días
+  -- completos de hoy). Se excluyen de la huella y del insert: si el feed
+  -- reenvía una de ellas con otra hora o fecha, no se duplica.
+  create temporary table if not exists pg_temp.frozen_keys (uid text primary key) on commit drop;
+  truncate pg_temp.frozen_keys;
+  insert into pg_temp.frozen_keys (uid)
+  select s.uid
+    from public.swiftair_synced_events s
+    join public.schedule_events e on e.id = s.schedule_event_id
+   where s.user_id = v_user
+     and (
+           select coalesce(e.starts_at,
+                           make_timestamptz(e.year, e.month, e.day, 0, 0, 0, 'UTC'))
+         ) <= v_now
+  on conflict do nothing;
+
+  -- Huellas del futuro guardado (starts_at > now; el presente forma parte del
+  -- pasado y queda congelado). Se usa concat (no concat_ws) para que un
+  -- firma_at nulo deje su hueco y no desplace los campos siguientes.
   select coalesce(array_agg(
            concat(
              s.uid, '|',
@@ -70,15 +94,21 @@ begin
              e.label, '|',
              coalesce(e.flight_number, ''), '|',
              coalesce(e.type, ''), '|',
-             e.situated::text
+             e.situated::text, '|',
+             e.year, '-', e.month, '-', e.day
            )
            order by s.uid
          ), '{}')
     into v_existing
     from public.swiftair_synced_events s
     join public.schedule_events e on e.id = s.schedule_event_id
+    cross join lateral (
+      select coalesce(e.starts_at,
+                      make_timestamptz(e.year, e.month, e.day, 0, 0, 0, 'UTC')) as at
+    ) ord
    where s.user_id = v_user
-     and e.starts_at >= v_now;
+     and ord.at > v_now
+     and not exists (select 1 from pg_temp.frozen_keys f where f.uid = s.uid);
 
   -- Huellas del feed que acaba de llegar, limitadas al mismo tramo.
   select coalesce(array_agg(
@@ -90,13 +120,26 @@ begin
              coalesce(item ->> 'label', ''), '|',
              coalesce(item ->> 'flight_number', ''), '|',
              coalesce(item ->> 'type', ''), '|',
-             coalesce(item ->> 'situated', 'false')
+             coalesce(item ->> 'situated', 'false'), '|',
+             coalesce(item ->> 'year', ''), '-', coalesce(item ->> 'month', ''), '-', coalesce(item ->> 'day', '')
            )
            order by coalesce(item ->> 'uid', '')
          ), '{}')
     into v_incoming
     from jsonb_array_elements(coalesce(p_events, '[]'::jsonb)) item
-   where (item ->> 'starts_at')::timestamptz >= v_now;
+    cross join lateral (
+      select coalesce(
+        (item ->> 'starts_at')::timestamptz,
+        make_timestamptz(
+          (item ->> 'year')::int, (item ->> 'month')::int, (item ->> 'day')::int,
+          0, 0, 0, 'UTC'
+        )
+      ) as at
+    ) ord
+   where ord.at > v_now
+     and not exists (
+       select 1 from pg_temp.frozen_keys f where f.uid = coalesce(item ->> 'uid', '')
+     );
 
   if v_existing = v_incoming then
     return jsonb_build_object(
@@ -113,14 +156,19 @@ begin
     using public.swiftair_synced_events s
    where s.schedule_event_id = e.id
      and s.user_id = v_user
-     and e.starts_at >= v_now;
+     and (
+           select coalesce(e.starts_at,
+                           make_timestamptz(e.year, e.month, e.day, 0, 0, 0, 'UTC'))
+         ) > v_now;
   get diagnostics v_deleted_future = row_count;
 
   -- 3) Insertar el estado nuevo y enlazar cada fila con su uid en una sola
-  --    sentencia: el id se genera en el CTE, así el mapeo no depende del orden
-  --    de RETURNING ni de una tabla temporal.
+  --    sentencia (id generado en el CTE: el mapeo no depende del orden de
+  --    RETURNING). Se excluyen los uid que ya están congelados en el pasado:
+  --    si el feed reenvía un evento en curso con otra hora, no se duplica.
+  --    DISTINCT ON deduplica el propio payload por clave.
   with new_rows as (
-    select
+    select distinct on (uid)
       gen_random_uuid()                                  as id,
       coalesce(item ->> 'uid', '')                       as uid,
       (item ->> 'day')::int                              as day,
@@ -135,7 +183,20 @@ begin
       coalesce((item ->> 'situated')::boolean, false)    as situated,
       (item ->> 'firma_at')::timestamptz                 as firma_at
     from jsonb_array_elements(coalesce(p_events, '[]'::jsonb)) item
-    where (item ->> 'starts_at')::timestamptz >= v_now
+    cross join lateral (
+      select coalesce(
+        (item ->> 'starts_at')::timestamptz,
+        make_timestamptz(
+          (item ->> 'year')::int, (item ->> 'month')::int, (item ->> 'day')::int,
+          0, 0, 0, 'UTC'
+        )
+      ) as at
+    ) ord
+    where ord.at > v_now
+      and not exists (
+        select 1 from pg_temp.frozen_keys f where f.uid = coalesce(item ->> 'uid', '')
+      )
+    order by uid, ord.at
   ),
   inserted as (
     insert into public.schedule_events (

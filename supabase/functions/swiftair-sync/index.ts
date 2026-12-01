@@ -28,9 +28,10 @@ type CalendarSource = {
   webcal_url: string;
 };
 
-// Pasado = anterior a ahora. Se conserva 90 días y luego se poda por edad:
-// Swiftair retira eventos pasados del feed sin criterio, así que el pasado no
-// puede depender del ICS. El pasado reciente queda congelado entre pasadas.
+// Pasado = starts_at <= ahora (incluye lo que está ocurriendo, que Swiftair a
+// veces retira del feed en pleno vuelo). Se conserva 90 días y luego se poda
+// por edad: el pasado no puede depender del ICS. El presente y el pasado
+// reciente quedan congelados entre pasadas.
 const RETENTION_DAYS = 90;
 const MAX_CALENDAR_BYTES = 5 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
