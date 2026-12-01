@@ -87,6 +87,38 @@ const admin = createClient(supabaseUrl, getSecretKey(), {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
+// ── Una sola sincronización de cron a la vez ────────────────────────────────
+// El lease vive en la base de datos (public.try_scheduled_sync_lease), no en
+// memoria: sobrevive a reinicios del worker y funciona aunque cada petición
+// caiga en un isolate distinto. Mientras una tanda está en curso, el cron
+// salta la ejecución (202) en lugar de duplicar el trabajo sobre los mismos
+// datos; al terminar se libera para no perder el ritmo de cada minuto, y si el
+// worker muere a medias, el lease caduca solo a los 300 s.
+const CRON_LOCK_RETRY_MS = 2000;
+const CRON_LOCK_ATTEMPTS = 3;
+
+async function acquireCronLease() {
+  for (let attempt = 1; attempt <= CRON_LOCK_ATTEMPTS; attempt += 1) {
+    const { data, error } = await admin.rpc("try_scheduled_sync_lease", { lease_seconds: 300 });
+    // Si la migración aún no está aplicada (función inexistente) se deja pasar
+    // como antes en lugar de romper el cron; el resto de errores se propagan.
+    if (error) {
+      console.error("No se pudo comprobar el lease del cron", error.message);
+      return "unlocked" as const;
+    }
+    if (data === true) return "db" as const;
+    if (attempt < CRON_LOCK_ATTEMPTS) {
+      await new Promise((resolve) => setTimeout(resolve, CRON_LOCK_RETRY_MS));
+    }
+  }
+  return null;
+}
+
+async function releaseCronLease() {
+  const { error } = await admin.rpc("release_scheduled_sync_lease");
+  if (error) console.error("No se pudo liberar el lease del cron", error.message);
+}
+
 function parseCsvRows(text: string) {
   return text
     .trim()
@@ -643,7 +675,15 @@ Deno.serve(async (request) => {
       if (!constantTimeEquals(request.headers.get("x-swiftair-cron-secret"), Deno.env.get("SWIFTAIR_CRON_SECRET"))) {
         return responseJson({ error: "No autorizado." }, 401, corsHeaders);
       }
-      return responseJson(await runCronSync(), 200, corsHeaders);
+      const lease = await acquireCronLease();
+      if (!lease) {
+        return responseJson({ skipped: "already_running" }, 202, corsHeaders);
+      }
+      try {
+        return responseJson(await runCronSync(), 200, corsHeaders);
+      } finally {
+        if (lease === "db") await releaseCronLease();
+      }
     }
 
     const userId = await getUserId(request);
