@@ -28,14 +28,11 @@ type CalendarSource = {
   webcal_url: string;
 };
 
-type SyncedEventReference = {
-  schedule_event_id: string;
-  starts_at: string | null;
-  day: number;
-  month: number;
-  year: number;
-};
-
+// Pasado = starts_at <= ahora (incluye lo que está ocurriendo, que Swiftair a
+// veces retira del feed en pleno vuelo). Se conserva 90 días y luego se poda
+// por edad: el pasado no puede depender del ICS. El presente y el pasado
+// reciente quedan congelados entre pasadas.
+const RETENTION_DAYS = 90;
 const MAX_CALENDAR_BYTES = 5 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
 const REST_CODES = new Set([
@@ -573,6 +570,24 @@ async function getUserId(request: Request) {
   return error ? null : data.user?.id || null;
 }
 
+// Forma estable para la RPC: mismas claves que usa la huella en SQL.
+function toSyncPayload(events: CalendarEvent[]) {
+  return events.map((event) => ({
+    uid: event.uid || scheduleEventKey(event),
+    day: event.day,
+    month: event.month,
+    year: event.year,
+    label: event.label,
+    description: event.desc,
+    starts_at: event.startsAt,
+    ends_at: event.endsAt,
+    type: event.type,
+    flight_number: event.flightNumber,
+    situated: event.situated,
+    firma_at: event.firmaAt,
+  }));
+}
+
 async function syncCalendar(userId: string, rawUrl: string, saveSource: boolean) {
   const { data: knownSource, error: sourceError } = await admin
     .from("swiftair_calendar_sources")
@@ -595,57 +610,25 @@ async function syncCalendar(userId: string, rawUrl: string, saveSource: boolean)
     if (error) throw error;
   }
 
-  const { data: syncedEventReferences, error: syncedEventsError } = await admin
-    .from("swiftair_synced_events")
-    .select("schedule_event_id, starts_at, day, month, year")
-    .eq("user_id", userId);
-  if (syncedEventsError) throw syncedEventsError;
+  // Todo el reemplazo ocurre en una sola RPC: poda del pasado por antigüedad,
+  // comparación de huellas (si nada cambió, no escribe) y borrado+inserción del
+  // futuro. Solo service_role puede ejecutarla; el userId viene validado por
+  // getUserId() contra el JWT (camino interactivo) o del propio cron.
+  const { data: syncResult, error: syncError } = await admin
+    .rpc("replace_swiftair_events", {
+      p_user_id: userId,
+      p_events: toSyncPayload(recentEvents),
+      p_retention_days: RETENTION_DAYS,
+    });
+  if (syncError) throw syncError;
 
-  // Reemplazo completo: se borran todos los eventos importados desde el enlace
-  // y se cargan los nuevos desde cero. Los eventos añadidos por otros medios
-  // (sin referencia en swiftair_synced_events) no se tocan. Las referencias se
-  // limpian en cascada al borrar los eventos.
-  const idsToDelete = ((syncedEventReferences || []) as SyncedEventReference[])
-    .map((event) => event.schedule_event_id);
-  if (idsToDelete.length) {
-    const { error } = await admin.from("schedule_events").delete().in("id", idsToDelete);
-    if (error) throw error;
-  }
-
-  // Se insertan en orden cronológico: el ICS no viene ordenado por fecha.
-  const eventsToInsert = recentEvents
-    .slice()
-    .sort((a, b) => eventTimestamp(a) - eventTimestamp(b));
-  if (eventsToInsert.length) {
-    const { data: insertedEvents, error } = await admin
-      .from("schedule_events")
-      .insert(asScheduleRows(userId, eventsToInsert))
-      .select("id");
-    if (error) throw error;
-
-    const { error: referenceError } = await admin
-      .from("swiftair_synced_events")
-      .insert(
-        (insertedEvents || []).map((event, index) => ({
-          schedule_event_id: event.id,
-          user_id: userId,
-          uid: eventsToInsert[index].uid || scheduleEventKey(eventsToInsert[index]),
-          starts_at: eventsToInsert[index].startsAt,
-          day: eventsToInsert[index].day,
-          month: eventsToInsert[index].month,
-          year: eventsToInsert[index].year,
-        })),
-      );
-    if (referenceError) {
-      await admin
-        .from("schedule_events")
-        .delete()
-        .in("id", (insertedEvents || []).map((event) => event.id));
-      throw referenceError;
-    }
-  }
-
-  return { ...buildSchedule(recentEvents), syncedEvents: eventsToInsert.length };
+  const result = syncResult as { changed: boolean; deleted_expired: number; deleted: number; inserted: number; kept: number };
+  return {
+    ...buildSchedule(recentEvents),
+    syncedEvents: result.inserted,
+    changed: result.changed,
+    prunedEvents: result.deleted_expired,
+  };
 }
 
 async function runCronSync() {
@@ -655,10 +638,14 @@ async function runCronSync() {
   if (error) throw error;
 
   let syncedSources = 0;
+  let changedSources = 0;
+  let prunedEvents = 0;
   const failures: string[] = [];
   for (const source of (sources || []) as CalendarSource[]) {
     try {
-      await syncCalendar(source.user_id, source.webcal_url, false);
+      const result = await syncCalendar(source.user_id, source.webcal_url, false);
+      if (result.changed) changedSources += 1;
+      prunedEvents += result.prunedEvents;
       syncedSources += 1;
     } catch (syncError) {
       console.error("No se pudo sincronizar una programación Swiftair", {
@@ -668,7 +655,7 @@ async function runCronSync() {
       failures.push(source.user_id);
     }
   }
-  return { syncedSources, failedSources: failures.length };
+  return { syncedSources, changedSources, prunedEvents, failedSources: failures.length };
 }
 
 Deno.serve(async (request) => {
@@ -689,7 +676,9 @@ Deno.serve(async (request) => {
       try {
         return responseJson(await runCronSync(), 200, corsHeaders);
       } finally {
-        if (lease.mode === "db") await releaseCronLease();
+        // Se libera en ambos caminos. Si no, en modo cron el lease aguanta
+        // hasta caducar (5 min) y el job pasa a sincronizar cada 5 minutos.
+        await releaseCronLease();
       }
     }
 
