@@ -3,3 +3,4 @@ dist/
 .env
 supabase/functions/.env
 supabase/functions/.env.local
+supabase/.temp/

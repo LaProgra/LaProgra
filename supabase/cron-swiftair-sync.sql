@@ -1,12 +1,33 @@
 -- Ejecutar una sola vez en el SQL Editor después de desplegar la Edge Function.
--- Guarda primero la URL pública de tu proyecto y una clave aleatoria de cron en Vault.
-select vault.create_secret('https://ddqiicipnnuapvssrusk.supabase.co', 'swiftair_sync_project_url');
-select vault.create_secret('asereje_a_deve_1997', 'swiftair_sync_cron_secret');
+--
+-- El secreto de cron NO se escribe nunca en este archivo: el repositorio es
+-- público y cualquiera podría invocar la sincronización masiva. Para crearlo:
+--
+--   1. Genera uno:
+--        openssl rand -hex 32
+--   2. Guarda el MISMO valor en Edge Function Secrets como SWIFTAIR_CRON_SECRET:
+--        Dashboard → Edge Functions → Secrets  (o `supabase secrets set`)
+--   3. Sustituye <SWIFTAIR_CRON_SECRET> más abajo y ejecuta este script.
+--
+-- La URL del proyecto es pública (viaja en el bundle del cliente), así que no
+-- hace falta ocultarla.
 
--- El segundo secreto debe cargarse también en Edge Function Secrets como
--- SWIFTAIR_CRON_SECRET. El valor de APP_ORIGIN puede ser el dominio de la app
--- y SWIFTAIR_WEBCAL_ALLOWED_HOSTS admite una lista separada por comas; por
--- defecto solo se permiten subdominios de icloud.com.
+select vault.create_secret('https://ddqiicipnnuapvssrusk.supabase.co', 'swiftair_sync_project_url');
+select vault.create_secret('<SWIFTAIR_CRON_SECRET>', 'swiftair_sync_cron_secret');
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- ROTACIÓN: cambiar el secreto sin volver a crear el job (el cron lo lee de
+-- Vault en cada ejecución). Recuerda actualizar también Edge Function Secrets.
+--
+--   select vault.update_secret(
+--     (select id from vault.secrets where name = 'swiftair_sync_cron_secret'),
+--     '<NUEVO_SWIFTAIR_CRON_SECRET>'
+--   );
+--
+-- Comprobación (sin mostrar el valor):
+--
+--   select name, created_at, updated_at from vault.secrets where name like 'swiftair_%';
+-- ─────────────────────────────────────────────────────────────────────────────
 
 select cron.unschedule(jobid)
 from cron.job
