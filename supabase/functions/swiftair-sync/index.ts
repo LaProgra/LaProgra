@@ -28,9 +28,10 @@ type CalendarSource = {
   webcal_url: string;
 };
 
-// Días de pasado que se conservan. Swiftair retira eventos pasados del feed sin
-// criterio, así que el pasado no puede depender del ICS: se poda por antigüedad.
-const PAST_DAYS_TO_KEEP = 60;
+// Pasado = anterior a ahora. Se conserva 90 días y luego se poda por edad:
+// Swiftair retira eventos pasados del feed sin criterio, así que el pasado no
+// puede depender del ICS. El pasado reciente queda congelado entre pasadas.
+const RETENTION_DAYS = 90;
 const MAX_CALENDAR_BYTES = 5 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
 const REST_CODES = new Set([
@@ -616,7 +617,7 @@ async function syncCalendar(userId: string, rawUrl: string, saveSource: boolean)
     .rpc("replace_swiftair_events", {
       p_user_id: userId,
       p_events: toSyncPayload(recentEvents),
-      p_keep_past_days: PAST_DAYS_TO_KEEP,
+      p_retention_days: RETENTION_DAYS,
     });
   if (syncError) throw syncError;
 

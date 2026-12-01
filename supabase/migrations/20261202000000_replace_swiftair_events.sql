@@ -1,4 +1,10 @@
--- Sync de Swiftair: reemplazo de futuros + poda del pasado por antigüedad.
+-- Sync de Swiftair: reemplazo del presente/futuro + poda del pasado por edad.
+--
+-- Definiciones:
+--   · pasado  = cualquier evento con starts_at anterior al instante actual.
+--   · futuro  = starts_at >= now(). Es el único tramo que se reemplaza.
+--   · pasado > p_retention_days (90 por defecto) se borra.
+--     El pasado reciente NO se toca: ya ocurrió y no debe cambiar.
 --
 -- Contexto (verificado con el feed real y con el usuario):
 --   · El ICS no trae una clave estable entre versiones de un mismo evento:
@@ -6,8 +12,8 @@
 --     LAST-MODIFIED > CREATED. Un upsert por UID podría duplicar una
 --     reprogramación, así que el futuro se reemplaza entero.
 --   · Swiftair retira del feed eventos pasados "sin criterio". Por eso el
---     pasado NO puede depender de que siga viniendo: se poda por antigüedad
---     (p_keep_past_days) y ese tramo se deja intacto entre pasadas.
+--     pasado no puede depender del ICS: se conserva por edad, y solo la poda
+--     por antigüedad lo elimina.
 --   · Si el futuro no ha cambiado (misma huella), no se escribe nada.
 --
 -- Todo en una función para que sea atómico y para no depender de leer entera
@@ -18,7 +24,7 @@
 create or replace function public.replace_swiftair_events(
   p_user_id uuid,
   p_events jsonb,
-  p_keep_past_days int default 60
+  p_retention_days int default 90
 )
 returns jsonb
 language plpgsql
@@ -27,7 +33,9 @@ set search_path = public, pg_temp
 as $$
 declare
   v_user uuid := p_user_id;
-  v_cutoff timestamptz := now() - make_interval(days => greatest(coalesce(p_keep_past_days, 60), 0));
+  -- Todo lo anterior a ahora es pasado; de ahí solo se conserva lo reciente.
+  v_now timestamptz := now();
+  v_retention_start timestamptz := now() - make_interval(days => greatest(coalesce(p_retention_days, 90), 0));
   v_existing text[];
   v_incoming text[];
   v_deleted_expired int := 0;
@@ -40,18 +48,18 @@ begin
     raise exception 'user_required' using errcode = '22023';
   end if;
 
-  -- 1) Poda del pasado por antigüedad, venga o no en el feed.
+  -- 1) Poda: pasado (anterior a ahora) que excede la retención. No depende del
+  --    feed: si Swiftair lo retiró de su ICS, aquí se borra igual.
   delete from public.schedule_events e
     using public.swiftair_synced_events s
    where s.schedule_event_id = e.id
      and s.user_id = v_user
      and e.starts_at is not null
-     and e.starts_at < v_cutoff;
+     and e.starts_at < v_retention_start;
   get diagnostics v_deleted_expired = row_count;
 
-  -- Huellas del estado guardado en el tramo que se va a comparar (futuro y
-  -- pasado reciente: todo lo que queda por encima del cutoff). Se usa concat
-  -- (no concat_ws) para que un firma_at nulo deje su hueco y no desplace los
+  -- Huellas del futuro guardado (starts_at >= now). Se usa concat (no
+  -- concat_ws) para que un firma_at nulo deje su hueco y no desplace los
   -- campos siguientes al comparar con la huella entrante.
   select coalesce(array_agg(
            concat(
@@ -70,7 +78,7 @@ begin
     from public.swiftair_synced_events s
     join public.schedule_events e on e.id = s.schedule_event_id
    where s.user_id = v_user
-     and e.starts_at >= v_cutoff;
+     and e.starts_at >= v_now;
 
   -- Huellas del feed que acaba de llegar, limitadas al mismo tramo.
   select coalesce(array_agg(
@@ -88,7 +96,7 @@ begin
          ), '{}')
     into v_incoming
     from jsonb_array_elements(coalesce(p_events, '[]'::jsonb)) item
-   where (item ->> 'starts_at')::timestamptz >= v_cutoff;
+   where (item ->> 'starts_at')::timestamptz >= v_now;
 
   if v_existing = v_incoming then
     return jsonb_build_object(
@@ -105,7 +113,7 @@ begin
     using public.swiftair_synced_events s
    where s.schedule_event_id = e.id
      and s.user_id = v_user
-     and e.starts_at >= v_cutoff;
+     and e.starts_at >= v_now;
   get diagnostics v_deleted_future = row_count;
 
   -- 3) Insertar el estado nuevo y enlazar cada fila con su uid en una sola
@@ -127,7 +135,7 @@ begin
       coalesce((item ->> 'situated')::boolean, false)    as situated,
       (item ->> 'firma_at')::timestamptz                 as firma_at
     from jsonb_array_elements(coalesce(p_events, '[]'::jsonb)) item
-    where (item ->> 'starts_at')::timestamptz >= v_cutoff
+    where (item ->> 'starts_at')::timestamptz >= v_now
   ),
   inserted as (
     insert into public.schedule_events (
