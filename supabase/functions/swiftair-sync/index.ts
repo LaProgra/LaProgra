@@ -88,25 +88,32 @@ const admin = createClient(supabaseUrl, getSecretKey(), {
 });
 
 // ── Una sola sincronización de cron a la vez ────────────────────────────────
-// El lease vive en la base de datos (public.try_scheduled_sync_lease), no en
-// memoria: sobrevive a reinicios del worker y funciona aunque cada petición
-// caiga en un isolate distinto. Mientras una tanda está en curso, el cron
-// salta la ejecución (202) en lugar de duplicar el trabajo sobre los mismos
-// datos; al terminar se libera para no perder el ritmo de cada minuto, y si el
-// worker muere a medias, el lease caduca solo a los 300 s.
+// El lease vive en la base de datos (public.try_scheduled_sync_lease). Hay dos
+// caminos y solo uno de ellos pide el lease:
+//
+//   · pg_cron: el job pide el lease en SQL ANTES de llamar aquí y envía
+//     lockId = 48472961. La función lo acepta tal cual. Volver a pedirlo aquí
+//     lo anularía (el lease ya está tomado) y el cron se quedaría en 202.
+//   · curl / administración: sin lockId, la función pide el lease ella misma
+//     para seguir protegida frente a llamadas manuales concurrentes.
+const SYNC_LEASE_ID = 48_472_961;
 const CRON_LOCK_RETRY_MS = 2000;
 const CRON_LOCK_ATTEMPTS = 3;
 
-async function acquireCronLease() {
+async function acquireCronLease(lockId?: number) {
+  if (lockId === SYNC_LEASE_ID) return { mode: "cron" as const };
+  // lockId inválido (p. ej. 0): se tomó el lease pero ya estaba ocupado.
+  if (lockId !== undefined) return null;
+
   for (let attempt = 1; attempt <= CRON_LOCK_ATTEMPTS; attempt += 1) {
     const { data, error } = await admin.rpc("try_scheduled_sync_lease", { lease_seconds: 300 });
     // Si la migración aún no está aplicada (función inexistente) se deja pasar
     // como antes en lugar de romper el cron; el resto de errores se propagan.
     if (error) {
       console.error("No se pudo comprobar el lease del cron", error.message);
-      return "unlocked" as const;
+      return { mode: "unlocked" as const };
     }
-    if (data === true) return "db" as const;
+    if (data === true) return { mode: "db" as const };
     if (attempt < CRON_LOCK_ATTEMPTS) {
       await new Promise((resolve) => setTimeout(resolve, CRON_LOCK_RETRY_MS));
     }
@@ -670,19 +677,19 @@ Deno.serve(async (request) => {
   if (request.method !== "POST") return responseJson({ error: "Método no permitido." }, 405, corsHeaders);
 
   try {
-    const body = await request.json().catch(() => ({})) as { mode?: string; webcalUrl?: string };
+    const body = await request.json().catch(() => ({})) as { mode?: string; webcalUrl?: string; lockId?: number };
     if (body.mode === "cron") {
       if (!constantTimeEquals(request.headers.get("x-swiftair-cron-secret"), Deno.env.get("SWIFTAIR_CRON_SECRET"))) {
         return responseJson({ error: "No autorizado." }, 401, corsHeaders);
       }
-      const lease = await acquireCronLease();
+      const lease = await acquireCronLease(body.lockId);
       if (!lease) {
         return responseJson({ skipped: "already_running" }, 202, corsHeaders);
       }
       try {
         return responseJson(await runCronSync(), 200, corsHeaders);
       } finally {
-        if (lease === "db") await releaseCronLease();
+        if (lease.mode === "db") await releaseCronLease();
       }
     }
 

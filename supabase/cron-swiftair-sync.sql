@@ -56,14 +56,20 @@ select cron.schedule(
   'sync-swiftair-schedules-every-minute',
   '* * * * *',
   $$
-    -- El AND cortocircuita: si el lease no se obtiene no se dispara la petición.
+    -- El WHERE cortocircuita: si el lease no se obtiene no se dispara la
+    -- petición. El lockId avisa a la Edge Function de que el lease ya está
+    -- tomado en esta misma ejecución: no debe volver a pedirlo (lo anularía).
     select net.http_post(
       url := (select decrypted_secret from vault.decrypted_secrets where name = 'swiftair_sync_project_url') || '/functions/v1/swiftair-sync',
       headers := jsonb_build_object(
         'Content-Type', 'application/json',
         'x-swiftair-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'swiftair_sync_cron_secret')
       ),
-      body := '{"mode":"cron"}'::jsonb
+      body := jsonb_build_object('mode', 'cron', 'lockId', 48472961),
+      -- De sobra para una tanda de decenas de calendarios. Si se queda corto,
+      -- se pierde el código de respuesta (status_code null), no el trabajo: la
+      -- función sigue corriendo y el lease evita solapes.
+      timeout_milliseconds := 60000
     )
     from (select public.try_scheduled_sync_lease() as acquired) as lease
     where lease.acquired;
