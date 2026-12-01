@@ -65,7 +65,11 @@ select cron.schedule(
         'Content-Type', 'application/json',
         'x-swiftair-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'swiftair_sync_cron_secret')
       ),
-      body := jsonb_build_object('mode', 'cron', 'lockId', 48472961)
+      body := jsonb_build_object('mode', 'cron', 'lockId', 48472961),
+      -- De sobra para una tanda de decenas de calendarios. Si se queda corto,
+      -- se pierde el código de respuesta (status_code null), no el trabajo: la
+      -- función sigue corriendo y el lease evita solapes.
+      timeout_milliseconds := 60000
     )
     from (select public.try_scheduled_sync_lease() as acquired) as lease
     where lease.acquired;
