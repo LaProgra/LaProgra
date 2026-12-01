@@ -28,7 +28,10 @@ import {
   formatEventTime,
 } from "../../lib/timeZone";
 import { getAirportCity, getAirportCoordinates } from "../../lib/airports";
-import { getEventRoute, isProgrammedActivity } from "../../lib/scheduleAnalysis";
+import {
+  getEventRoute,
+  isProgrammedActivity,
+} from "../../lib/scheduleAnalysis";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -106,8 +109,16 @@ function calculateSummary(schedule, period, timeZone, baseIata) {
       HOUR;
     if (hours <= 0 || hours > 24) return [];
     const date = getDateInTimeZone(timeZone, event.endsAt);
-    return [{ hours, airport, day: date?.day }];
+    return [
+      {
+        hours,
+        airport,
+        day: date?.day,
+        month: date?.month,
+      },
+    ];
   });
+
   const longestLayover = layovers.sort(
     (left, right) => right.hours - left.hours,
   )[0];
@@ -259,6 +270,10 @@ export function SummaryView({
     const totalMinutes = Math.round(value * 60);
     return `${String(Math.floor(totalMinutes / 60)).padStart(2, "0")}:${String(totalMinutes % 60).padStart(2, "0")}`;
   };
+  const shortMonth = (month) =>
+    new Intl.DateTimeFormat("es-ES", { month: "short" })
+      .format(new Date(2000, month - 1, 1))
+      .replace(".", "");
   const noData = !summary.events.length;
   const baseIata = String(profile?.base || "").toUpperCase();
   const destinationList = [...summary.destinationCounts.entries()]
@@ -375,7 +390,7 @@ export function SummaryView({
               }
               detail={
                 summary.longestLayover
-                  ? `${summary.longestLayover.airport} · ${summary.longestLayover.day} ${summary.longestLayover.month}`
+                  ? `${summary.longestLayover.airport} · ${summary.longestLayover.day} ${shortMonth(summary.longestLayover.month)}`
                   : "Sin escalas"
               }
             />
