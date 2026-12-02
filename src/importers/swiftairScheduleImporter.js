@@ -218,8 +218,12 @@ function normalizeFlightNumber(value) {
   return `${airlineIataByIcao.get(icaoMatch[1]) || icaoMatch[1]}${icaoMatch[2]}`;
 }
 
+// El feed alterna "Reporting time" y "Debriefing time" según el tipo de jornada;
+// los dos son la hora del periodo (firma y cierre) y se escriben en UTC.
 function parseReportingTime(description, date) {
-  const match = description.match(/reporting\s+time\s*:\s*(\d{2})(\d{2})/i);
+  const match = description.match(
+    /(?:reporting|debriefing)\s+time\s*:\s*(\d{2})(\d{2})/i,
+  );
   if (!match) return null;
   return new Date(
     Date.UTC(
@@ -305,6 +309,8 @@ function classifySwiftairEvent(summary) {
       desc: activity.explanation,
       type: getActivityType(token),
       flightNumber: "",
+      originIata: "",
+      destinationIata: "",
       situated: false,
     };
   }
@@ -318,6 +324,8 @@ function classifySwiftairEvent(summary) {
         desc: "",
         type: "duty",
         flightNumber: "",
+        originIata: "",
+        destinationIata: "",
         situated: false,
       };
     }
@@ -328,6 +336,8 @@ function classifySwiftairEvent(summary) {
       desc: `${getAirportCity(origin) || origin} - ${getAirportCity(destination) || destination}`,
       type: "duty",
       flightNumber,
+      originIata: origin,
+      destinationIata: destination,
       situated:
         !flightNumber.startsWith("WT") && !flightNumber.startsWith("QY"),
     };
@@ -338,6 +348,8 @@ function classifySwiftairEvent(summary) {
     desc: "",
     type: "duty",
     flightNumber: "",
+    originIata: "",
+    destinationIata: "",
     situated: false,
   };
 }
@@ -367,21 +379,43 @@ export function importSwiftairSchedule(text) {
       }
     }
 
+    const startsAt = start.isAllDay
+      ? null
+      : flightTimes?.startsAt || start.instant;
+    const endsAt = start.isAllDay
+      ? null
+      : flightTimes?.endsAt || end?.instant || null;
+    // Cada VEVENT del feed es un vuelo suelto. Se publica también como una
+    // "pierna" para que la comparación entre amigos use horas reales de salida
+    // y llegada en vez de deducirlas del label.
+    const legs =
+      !start.isAllDay && classified.flightNumber && startsAt && endsAt
+        ? [
+            {
+              sequence: 1,
+              flightNumber: classified.flightNumber,
+              originIata: classified.originIata,
+              destinationIata: classified.destinationIata,
+              departureAt: startsAt,
+              arrivalAt: endsAt,
+            },
+          ]
+        : [];
+
     const event = {
       uid: properties.UID?.value || "",
       day: start.date.day,
       month: start.date.month,
       year: start.date.year,
-      startsAt: start.isAllDay ? null : flightTimes?.startsAt || start.instant,
-      endsAt: start.isAllDay
-        ? null
-        : flightTimes?.endsAt || end?.instant || null,
+      startsAt,
+      endsAt,
       firmaAt: start.isAllDay
         ? null
         : parseReportingTime(
             description,
             getDateInTimeZone("UTC", start.instant),
           ),
+      legs,
       ...classified,
     };
 

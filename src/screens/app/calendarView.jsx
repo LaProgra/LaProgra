@@ -13,7 +13,6 @@ import {
 import airlinesCsv from "../../../airlines.csv?raw";
 import { activityStyles } from "../../data/activityStyles";
 import { ProfileMenuMark } from "../../components/shared";
-import { downloadCalendarPdf } from "../../lib/calendarPdf";
 import {
   getEventDayIndicator,
   getDateInTimeZone,
@@ -340,15 +339,19 @@ export function CalendarView({
     agendaDayRefs.current.forEach((element) => observer.observe(element));
     return () => observer.disconnect();
   }, [view, agendaDays.length, agendaScrollTargetKey]);
-  const downloadVisibleCalendar = () => downloadCalendarPdf({
-    username: profile?.username,
-    month: schedulePeriod.month,
-    year: schedulePeriod.year,
-    timeZone,
-    monthDays,
-    eventsByVisibleDay,
-    includeManualEventsInPdf,
-  });
+  // jsPDF solo hace falta al descargar el PDF: se carga en ese momento.
+  const downloadVisibleCalendar = async () => {
+    const { downloadCalendarPdf } = await import("../../lib/calendarPdf");
+    return downloadCalendarPdf({
+      username: profile?.username,
+      month: schedulePeriod.month,
+      year: schedulePeriod.year,
+      timeZone,
+      monthDays,
+      eventsByVisibleDay,
+      includeManualEventsInPdf,
+    });
+  };
 
   useEffect(() => {
     const create = () => !readOnly && setShowManualModal(true);

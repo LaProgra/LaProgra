@@ -1000,7 +1000,7 @@ export function Onboarding({
       } catch (error) {
         console.error("No se pudo comprobar el nombre de usuario", error);
         setUsernameError(
-          "No se pudo comprobar el nombre. IntÃ©ntalo de nuevo.",
+          "No se pudo comprobar el nombre. Inténtalo de nuevo.",
         );
         return;
       } finally {

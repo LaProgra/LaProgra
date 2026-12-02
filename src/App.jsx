@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { getAirportCity, getAirportTimeZone } from "./importers";
 import { Login, Onboarding } from "./screens/auth";
 import {
@@ -6,8 +6,13 @@ import {
   CalendarView,
   CompareView,
   SettingsView,
-  SummaryView,
 } from "./screens/appViews";
+
+// El resumen es la única pantalla que arrastra leaflet y react-leaflet: se
+// carga la primera vez que se abre y no viaja con el resto de la app.
+const SummaryView = lazy(() =>
+  import("./screens/app/summaryView").then((module) => ({ default: module.SummaryView })),
+);
 import { supabase } from "./lib/supabaseClient";
 import {
   loadProfile,
@@ -331,15 +336,17 @@ export default function App() {
               <CompareView userId={session?.user?.id} profile={profile} schedule={schedule} schedulePeriod={schedulePeriod} onPeriodChange={setSchedulePeriod} onBack={() => setActive("calendar")} theme={theme} timeZone={displayTimeZone} />
             )}{" "}
             {active === "summary" && (
-              <SummaryView
-                schedule={schedule}
-                profile={profile}
-                schedulePeriod={schedulePeriod}
-                onPeriodChange={setSchedulePeriod}
-                onBack={() => setActive("calendar")}
-                timeZone={displayTimeZone}
-                theme={theme}
-              />
+              <Suspense fallback={<div className="p-8 text-sm text-slate-500">Cargando resumen…</div>}>
+                <SummaryView
+                  schedule={schedule}
+                  profile={profile}
+                  schedulePeriod={schedulePeriod}
+                  onPeriodChange={setSchedulePeriod}
+                  onBack={() => setActive("calendar")}
+                  timeZone={displayTimeZone}
+                  theme={theme}
+                />
+              </Suspense>
             )}
             {active === "settings" && (
               <SettingsView

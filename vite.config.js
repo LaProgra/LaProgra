@@ -3,4 +3,15 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        // pdfjs se descarga solo cuando alguien importa un PDF de Vueling;
+        // separarlo evita que viaje en el chunk que carga toda la app.
+        manualChunks: {
+          "vendor-pdfjs": ["pdfjs-dist"],
+        },
+      },
+    },
+  },
 });
