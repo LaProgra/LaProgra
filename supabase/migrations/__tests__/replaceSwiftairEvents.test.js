@@ -16,6 +16,13 @@ const migrationSql = readFileSync(
   fileURLToPath(new URL("../20261202000000_replace_swiftair_events.sql", import.meta.url)),
   "utf8",
 );
+const legsMigrationSql = readFileSync(
+  fileURLToPath(new URL("../20261203000000_derivar_piernas_del_sync.sql", import.meta.url)),
+  "utf8",
+);
+// El bloque de relleno de la migración, para probarlo sobre datos ya existentes
+// (al aplicarla en el arranque no hay eventos todavía).
+const backfillSql = legsMigrationSql.slice(legsMigrationSql.indexOf("-- BACKFILL"));
 
 const instante = (ms) => new Date(ms).toISOString();
 const partes = (ms) => {
@@ -58,8 +65,15 @@ beforeAll(async () => {
     create table swiftair_synced_events(
       schedule_event_id uuid primary key references schedule_events(id) on delete cascade,
       user_id uuid, uid text, starts_at timestamptz, day int, month int, year int);
+    create table schedule_event_legs(
+      id uuid primary key default gen_random_uuid(),
+      schedule_event_id uuid not null references schedule_events(id) on delete cascade,
+      sequence int not null, flight_number text, origin_iata text not null,
+      destination_iata text not null, departure_at timestamptz, arrival_at timestamptz,
+      unique(schedule_event_id, sequence));
   `);
   await db.query(migrationSql);
+  await db.query(legsMigrationSql);
 }, 120_000);
 
 afterAll(async () => {
@@ -68,7 +82,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.query("delete from swiftair_synced_events; delete from schedule_events;");
+  await db.query("delete from schedule_event_legs; delete from swiftair_synced_events; delete from schedule_events;");
 });
 
 const sincronizar = async (eventos, retencion = 90) =>
@@ -154,6 +168,96 @@ describe("replace_swiftair_events", () => {
 
     expect(await sincronizar([])).toMatchObject({ changed: false, deleted_expired: 1 });
     expect(await uids()).toEqual(["reciente"]);
+  });
+
+  it("escribe la pierna de cada vuelo que entra por el sync", async () => {
+    const salida = ahora() + 2 * HOUR;
+    await sincronizar([vuelo("a", salida)]);
+
+    // vuelo() usa label MAD-BCN y flightNumber WT101.
+    const piernas = (await db.query(
+      `select l.sequence, l.flight_number, l.origin_iata, l.destination_iata,
+              l.departure_at, l.arrival_at
+         from schedule_event_legs l`,
+    )).rows;
+    expect(piernas).toHaveLength(1);
+    expect(piernas[0]).toMatchObject({
+      sequence: 1, flight_number: "WT101", origin_iata: "MAD", destination_iata: "BCN",
+    });
+    expect(piernas[0].departure_at.toISOString()).toBe(instante(salida));
+  });
+
+  it("el sync de vueling/iberia del cliente sigue pudiendo enlazar piernas", async () => {
+    // El trigger no distingue origen: cualquier fila que entre con un label de
+    // ruta y número de vuelo queda con su pierna. Esto cubre la sincronización
+    // de Vueling/Iberia hecha desde el cliente (saveAdditionalScheduleEvents).
+    await db.query(
+      `insert into schedule_events (user_id, day, month, year, label, starts_at, ends_at, flight_number)
+       values ($1, 15, 6, 2027, 'BCN-PMI', '2027-06-15T06:10:00Z', '2027-06-15T07:10:00Z', 'VY3001')`,
+      [USER_ID],
+    );
+
+    const piernas = (await db.query("select * from schedule_event_legs")).rows;
+    expect(piernas).toHaveLength(1);
+    expect(piernas[0]).toMatchObject({ origin_iata: "BCN", destination_iata: "PMI", flight_number: "VY3001" });
+  });
+
+  it("no crea piernas para días libres ni actividades sin ruta", async () => {
+    await sincronizar([diaCompleto("libre", ahora() + DAY)]);
+
+    const piernas = (await db.query("select count(*)::int n from schedule_event_legs")).rows[0].n;
+    expect(piernas).toBe(0);
+  });
+
+  it("rehace las piernas al reprogramar y no las duplica", async () => {
+    const primero = ahora() + 2 * HOUR;
+    const segundo = ahora() + 5 * HOUR;
+    await sincronizar([vuelo("a", primero)]);
+    await sincronizar([vuelo("a", segundo)]);
+
+    const piernas = (await db.query("select departure_at from schedule_event_legs")).rows;
+    expect(piernas).toHaveLength(1);
+    expect(piernas[0].departure_at.toISOString()).toBe(instante(segundo));
+  });
+
+  it("el trigger normaliza el label (mayúsculas y espacios)", async () => {
+    const id = (await db.query(
+      `insert into schedule_events (user_id, day, month, year, label, starts_at, ends_at, flight_number)
+       values ($1, 1, 1, 2030, ' mad - bcn ', '2030-01-01T08:00:00Z', '2030-01-01T09:00:00Z', 'IB123')
+       returning id`,
+      [USER_ID],
+    )).rows[0].id;
+
+    const piernas = (await db.query("select * from schedule_event_legs where schedule_event_id = $1", [id])).rows;
+    expect(piernas).toHaveLength(1);
+    expect(piernas[0]).toMatchObject({ origin_iata: "MAD", destination_iata: "BCN", flight_number: "IB123" });
+  });
+
+  it("el relleno de la migración deja pierna a un evento anterior sin tocar los que ya la tienen", async () => {
+    // Se simula lo que hay al instalar la migración: eventos viejos sin pierna.
+    const viejo = (await db.query(
+      `insert into schedule_events (user_id, day, month, year, label, starts_at, ends_at, flight_number)
+       values ($1, 2, 2, 2030, 'LEMD-LEBL', '2030-02-02T08:00:00Z', '2030-02-02T09:00:00Z', 'IB456')
+       returning id`,
+      [USER_ID],
+    )).rows[0].id;
+    const conPierna = (await db.query(
+      `insert into schedule_events (user_id, day, month, year, label, starts_at, ends_at, flight_number)
+       values ($1, 3, 3, 2030, 'LEMD-LEBL', '2030-03-03T08:00:00Z', '2030-03-03T09:00:00Z', 'IB789')
+       returning id`,
+      [USER_ID],
+    )).rows[0].id;
+    // La migración se aplica antes de que exista el trigger sobre filas antiguas.
+    await db.query("delete from schedule_event_legs where schedule_event_id = $1", [viejo]);
+
+    await db.query(backfillSql);
+
+    const nueva = (await db.query("select * from schedule_event_legs where schedule_event_id = $1", [viejo])).rows;
+    expect(nueva).toHaveLength(1);
+    expect(nueva[0]).toMatchObject({ origin_iata: "LEMD", destination_iata: "LEBL" });
+    // El que ya tenía pierna sigue con una sola.
+    const existente = (await db.query("select count(*)::int n from schedule_event_legs where schedule_event_id = $1", [conPierna])).rows[0].n;
+    expect(existente).toBe(1);
   });
 
   it("no deja referencias huérfanas", async () => {

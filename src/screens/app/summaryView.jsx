@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlarmClock,
   CalendarCheck2,
@@ -276,23 +276,44 @@ export function SummaryView({
       .replace(".", "");
   const noData = !summary.events.length;
   const baseIata = String(profile?.base || "").toUpperCase();
-  const destinationList = [...summary.destinationCounts.entries()]
-    .filter(([destination]) => destination !== baseIata)
-    .sort(
-      (left, right) => right[1] - left[1] || left[0].localeCompare(right[0]),
-    );
-  const mappedDestinations = destinationList
-    .map(([iata, count]) => ({
-      iata,
-      count,
-      city: getAirportCity(iata) || iata,
-      ...getAirportCoordinates(iata),
-    }))
-    .filter(
-      (destination) =>
-        Number.isFinite(destination.latitude) &&
-        Number.isFinite(destination.longitude),
-    );
+  // Memoizado: es dependencia del efecto que carga las coordenadas.
+  const destinationList = useMemo(
+    () =>
+      [...summary.destinationCounts.entries()]
+        .filter(([destination]) => destination !== baseIata)
+        .sort(
+          (left, right) => right[1] - left[1] || left[0].localeCompare(right[0]),
+        ),
+    [summary.destinationCounts, baseIata],
+  );
+  // Las coordenadas llegan en un CSV aparte, la primera vez que se abre el
+  // resumen. Hasta entonces el mapa aparece sin marcadores.
+  const [mappedDestinations, setMappedDestinations] = useState([]);
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(
+      destinationList.map(async ([iata, count]) => ({
+        iata,
+        count,
+        city: getAirportCity(iata) || iata,
+        ...(await getAirportCoordinates(iata)),
+      })),
+    )
+      .then((destinations) => {
+        if (cancelled) return;
+        setMappedDestinations(
+          destinations.filter(
+            (destination) =>
+              Number.isFinite(destination.latitude) &&
+              Number.isFinite(destination.longitude),
+          ),
+        );
+      })
+      .catch((error) => console.error("No se pudieron cargar las coordenadas", error));
+    return () => {
+      cancelled = true;
+    };
+  }, [destinationList]);
   const moveMonth = (offset) => {
     const next = new Date(period.year, period.month - 1 + offset, 1);
     onPeriodChange({ month: next.getMonth() + 1, year: next.getFullYear() });

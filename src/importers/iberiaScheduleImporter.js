@@ -202,6 +202,19 @@ export function importIberiaSchedule(text) {
           firmaAt: isAllDay ? null : pendingFirma.at,
           startsAt: isAllDay ? null : startsAt,
           endsAt: isAllDay ? null : endsAt,
+          // Iberia ya trae la ruta en el asunto (IB1234 LEMD1234-LEBL1234);
+          // se publica como pierna para que la comparación use horas reales.
+          legs:
+            !isAllDay && routeMatch && startsAt && endsAt
+              ? [{
+                  sequence: 1,
+                  flightNumber,
+                  originIata: routeMatch[3].toUpperCase(),
+                  destinationIata: routeMatch[4].toUpperCase(),
+                  departureAt: startsAt,
+                  arrivalAt: endsAt,
+                }]
+              : [],
           isAllDay,
           type,
           month: slabDate.month,

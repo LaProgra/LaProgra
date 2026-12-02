@@ -27,9 +27,40 @@ describe("importSwiftairSchedule", () => {
     });
   });
 
-  it("NO rellena firmaAt: el formato del feed no casa con el regex", () => {
-    // Documenta un desfase real: el ICS trae "Reporting time : 2100" o
-    // "Debriefing time", pero parseReportingTime solo busca "reporting time".
+  it("publica el vuelo como una pierna con horas reales", () => {
+    const vuelo = porUid(importSwiftairSchedule(basico), "FLIGHT-FNC-LIS");
+
+    // Es lo que escribe schedule_event_legs: la comparación de amigos deja de
+    // deducir origen/destino partiendo el label "FNC-LIS".
+    expect(vuelo.legs).toEqual([
+      {
+        sequence: 1,
+        flightNumber: "WT131",
+        originIata: "FNC",
+        destinationIata: "LIS",
+        departureAt: "2026-10-07T10:00:00.000Z",
+        arrivalAt: "2026-10-07T12:30:00.000Z",
+      },
+    ]);
+  });
+
+  it("no inventa piernas para actividades sin vuelo ni para días completos", () => {
+    const parsed = importSwiftairSchedule(basico);
+    expect(porUid(parsed, "ACT-FIRMA").legs).toEqual([]);
+    expect(porUid(parsed, "DAYOFF-V").legs).toEqual([]);
+  });
+
+  it("rellena firmaAt con las dos variantes del feed", () => {
+    const parsed = importSwiftairSchedule(basico);
+
+    // El feed alterna las dos etiquetas: "Debriefing time : 1658" y
+    // "Reporting time : 0525". Las dos son la hora del periodo, en UTC.
+    expect(porUid(parsed, "FLIGHT-FNC-LIS").firmaAt).toBe("2026-10-07T16:58:00.000Z");
+    expect(porUid(parsed, "FLIGHT-BCN-PMI").firmaAt).toBe("2026-10-09T05:25:00.000Z");
+  });
+
+  it("deja firmaAt nulo si el feed no trae hora de periodo", () => {
+    // 93 de los 331 vuelos del feed real no traen ni Reporting ni Debriefing.
     const firma = porUid(importSwiftairSchedule(basico), "ACT-FIRMA");
     expect(firma.firmaAt).toBeNull();
   });

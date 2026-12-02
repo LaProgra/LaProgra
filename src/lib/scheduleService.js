@@ -604,8 +604,12 @@ export async function saveScheduleEvents(userId, eventsByDay) {
     .eq("user_id", userId);
   if (deleteError) throw deleteError;
   if (rows.length === 0) return;
-  const { error } = await supabase.from("schedule_events").insert(rows);
+  const { data: inserted, error } = await supabase
+    .from("schedule_events")
+    .insert(rows)
+    .select("id");
   if (error) throw error;
+  await insertEventLegs(inserted, rows);
 }
 
 export async function saveAdditionalScheduleEvents(userId, eventsByDay) {
@@ -628,8 +632,12 @@ export async function saveAdditionalScheduleEvents(userId, eventsByDay) {
   }
 
   if (rows.length === 0) return;
-  const { error } = await supabase.from("schedule_events").insert(rows);
+  const { data: inserted, error } = await supabase
+    .from("schedule_events")
+    .insert(rows)
+    .select("id");
   if (error) throw error;
+  await insertEventLegs(inserted, rows);
 }
 
 export async function deleteScheduleMonth(userId, month, year) {
@@ -675,6 +683,7 @@ export async function saveManualEvent(userId, event) {
     .select("*")
     .single();
   if (error) throw error;
+  await insertEventLegs([{ id: data.id }], [row]);
   return {
     ...event,
     day: data.day,
@@ -711,8 +720,36 @@ function scheduleRows(userId, eventsByDay) {
       firma_at: event.firmaAt || null,
       source: event.source || "imported",
       visibility: event.visibility || "private",
+      // Las piernas no son una columna: se escriben aparte en
+      // schedule_event_legs emparejando este array con las filas insertadas.
+      legs: Array.isArray(event.legs) ? event.legs : [],
     })),
   );
+}
+
+// schedule_event_legs guarda los tramos de vuelo de cada evento. Es lo que usa
+// la comparación entre amigos (load_friend_schedule) para saber en qué avión
+// está cada uno, en lugar de partir el label "MAD-BCN".
+async function insertEventLegs(insertedRows, rows) {
+  const legs = [];
+  (insertedRows || []).forEach((inserted, index) => {
+    const row = rows[index];
+    (row?.legs || []).forEach((leg, legIndex) => {
+      if (!leg?.originIata || !leg?.destinationIata) return;
+      legs.push({
+        schedule_event_id: inserted.id,
+        sequence: leg.sequence ?? legIndex + 1,
+        flight_number: leg.flightNumber || row.flight_number || null,
+        origin_iata: leg.originIata,
+        destination_iata: leg.destinationIata,
+        departure_at: leg.departureAt || null,
+        arrival_at: leg.arrivalAt || null,
+      });
+    });
+  });
+  if (!legs.length) return;
+  const { error } = await supabase.from("schedule_event_legs").insert(legs);
+  if (error) throw error;
 }
 
 function eventTimestamp(event) {
@@ -721,12 +758,30 @@ function eventTimestamp(event) {
     : Date.UTC(event.year, event.month - 1, event.day);
 }
 
+// PostgREST devuelve como mucho 1000 filas por petición. Un usuario con más de
+// un año de programación (el feed trae ~460 eventos por año) se queda corto, así
+// que se pide por páginas ordenadas por id, que es único y estable.
+const PAGE_SIZE = 1000;
+
+async function fetchAllPages(buildQuery) {
+  const rows = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await buildQuery()
+      .order("id")
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < PAGE_SIZE) return rows;
+  }
+}
+
 export async function loadScheduleEvents(userId) {
-  const { data, error } = await supabase
-    .from("schedule_events")
-    .select("*")
-    .eq("user_id", userId);
-  if (error) throw error;
+  const data = await fetchAllPages(() =>
+    supabase
+      .from("schedule_events")
+      .select("*, schedule_event_legs(*)")
+      .eq("user_id", userId),
+  );
 
   const eventsByDay = {};
   let period = null;
@@ -746,6 +801,17 @@ export async function loadScheduleEvents(userId) {
       visibility: row.visibility || "private",
       month: row.month,
       year: row.year,
+      legs: (row.schedule_event_legs || [])
+        .slice()
+        .sort((a, b) => a.sequence - b.sequence)
+        .map((leg) => ({
+          sequence: leg.sequence,
+          flightNumber: leg.flight_number,
+          originIata: leg.origin_iata,
+          destinationIata: leg.destination_iata,
+          departureAt: leg.departure_at,
+          arrivalAt: leg.arrival_at,
+        })),
     });
     if (!period) period = { month: row.month, year: row.year };
   });

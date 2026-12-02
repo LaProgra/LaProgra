@@ -562,6 +562,8 @@ export function mergeConsecutiveOtherActivities(activities) {
 function toImportedEvent(activity, date) {
   if (activity.type === 'flight') {
     const origin = activity.origin.toUpperCase(), destination = activity.destination.toUpperCase();
+    const startsAt = utcInstant(date, activity.departureTime);
+    const endsAt = utcInstant(date, activity.arrivalTime, activity.arrivalDayOffset);
     return {
       day: date.day, month: date.month, year: date.year,
       label: `${origin}-${destination}`,
@@ -569,8 +571,20 @@ function toImportedEvent(activity, date) {
       flightNumber: activity.flightNumber,
       situated: activity.positioned,
       firmaAt: activity.reportTime ? utcInstant(date, activity.reportTime) : null,
-      startsAt: utcInstant(date, activity.departureTime),
-      endsAt: utcInstant(date, activity.arrivalTime, activity.arrivalDayOffset),
+      startsAt,
+      endsAt,
+      // Mismo contrato que Swiftair: el vuelo se publica como una pierna para
+      // que la comparación entre amigos use horas reales.
+      legs: startsAt && endsAt
+        ? [{
+            sequence: 1,
+            flightNumber: activity.flightNumber || '',
+            originIata: origin,
+            destinationIata: destination,
+            departureAt: startsAt,
+            arrivalAt: endsAt,
+          }]
+        : [],
       isAllDay: false,
       type: 'duty',
     };
@@ -585,6 +599,7 @@ function toImportedEvent(activity, date) {
       firmaAt: activity.reportTime ? utcInstant(date, activity.reportTime) : null,
       startsAt: activity.startTime ? utcInstant(date, activity.startTime) : null,
       endsAt: activity.endTime ? utcInstant(date, activity.endTime, activity.endDayOffset || 0) : null,
+      legs: [],
       isAllDay: false,
       type: 'duty',
     };
@@ -597,6 +612,7 @@ function toImportedEvent(activity, date) {
     flightNumber: '', situated: false, firmaAt: null,
     startsAt: activity.startTime ? utcInstant(date, activity.startTime) : null,
     endsAt: activity.endTime ? utcInstant(date, activity.endTime, activity.endDayOffset || 0) : null,
+    legs: [],
     isAllDay: !hasTimes,
     type: classifyOther(activity.code),
   };

@@ -24,9 +24,16 @@ Deno.serve(async (request) => {
       return genericError();
     }
     attempts.delete(key);
-    const { data: rows } = await admin.from("schedule_events").select("day, month, year, label, description, starts_at, ends_at, type, flight_number, situated, firma_at, source, visibility").eq("user_id", profile.id);
+    // PostgREST corta en 1000 filas por petición; se pide por páginas para no
+    // devolver un calendario incompleto a quien tiene más de un año cargado.
+    const rows: any[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data } = await admin.from("schedule_events").select("day, month, year, label, description, starts_at, ends_at, type, flight_number, situated, firma_at, source, visibility").eq("user_id", profile.id).order("id").range(from, from + 999);
+      rows.push(...(data || []));
+      if (!data || data.length < 1000) break;
+    }
     const events: Record<string, unknown[]> = {};
-    for (const row of rows || []) {
+    for (const row of rows) {
       if (row.source === "manual" && row.visibility === "private") continue;
       (events[row.day] ||= []).push({ day: row.day, month: row.month, year: row.year, label: row.label, desc: row.description, startsAt: row.starts_at, endsAt: row.ends_at, type: row.type, flightNumber: row.flight_number, situated: row.situated, firmaAt: row.firma_at, source: row.source, visibility: row.visibility });
     }

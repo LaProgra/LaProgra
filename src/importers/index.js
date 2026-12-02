@@ -4,10 +4,17 @@ import {
   importIberiaSchedule,
 } from "./iberiaScheduleImporter";
 import { importSwiftairSchedule } from "./swiftairScheduleImporter";
-import { extractCrewSchedule as importVuelingSchedule } from "./vuelingScheduleImporter";
 
 export { getAirportCity, getAirportTimeZone };
 window.getAirportCity = getAirportCity;
+
+// Vueling se carga aparte: su importador arrastra pdfjs (~1 MB), y la mayoría
+// de las sesiones no lo usan nunca.
+async function importVuelingSchedule(input) {
+  const { extractCrewSchedule } = await import("./vuelingScheduleImporter");
+  return extractCrewSchedule(input);
+}
+
 const scheduleImporters = {
   Iberia: importIberiaSchedule,
   Swiftair: importSwiftairSchedule,
@@ -26,7 +33,7 @@ export function getScheduleImportMethod(airline) {
   return scheduleImportMethods[airline] || "csv";
 }
 
-export function importSchedule(input, airline) {
+export async function importSchedule(input, airline) {
   const importer = scheduleImporters[airline];
   if (!importer) {
     throw new Error(`No hay un importador disponible para ${airline}.`);
