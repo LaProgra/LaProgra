@@ -4,3 +4,5 @@ dist/
 supabase/functions/.env
 supabase/functions/.env.local
 supabase/.temp/
+# Artefactos de los tests de Postgres efímero (viven fuera del repo)
+.laprogra-test-pg/

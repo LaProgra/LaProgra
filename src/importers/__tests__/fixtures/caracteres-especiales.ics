@@ -1,0 +1,11 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//prueba//ES
+BEGIN:VEVENT
+DTSTART;TZID=Europe/Madrid:20261202T060000
+DTEND;TZID=Europe/Madrid:20261202T080000
+SUMMARY:Vuelo a Ginebra\, con escala\; y más
+DESCRIPTION:Línea 1\nLínea 2 con \\ y acentos: ñandú\, áéíóú
+UID:ESPECIAL
+END:VEVENT
+END:VCALENDAR
