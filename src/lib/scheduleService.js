@@ -532,7 +532,9 @@ export function buildAirportPresence(event, eventIndex = 0, options = {}) {
     }
     return [
       ...(event.startsAt && event.endsAt ? [presence("travel", null, new Date(event.startsAt).getTime(), new Date(event.endsAt).getTime(), new Date(event.startsAt).getTime())] : []),
-      ...(event.firmaAt && event.startsAt ? [presence("firma", normalizeAirportIata(event.firmaAirportIata) || originIata, new Date(event.firmaAt).getTime(), new Date(event.startsAt).getTime(), new Date(event.firmaAt).getTime())] : event.startsAt ? [presence("departure", originIata, new Date(event.startsAt).getTime(), new Date(event.startsAt).getTime(), new Date(event.startsAt).getTime())] : []),
+      // La firma es presencial en el origen del vuelo. Antes había un
+      // `firmaAirportIata ||` aquí, pero nadie rellenaba esa columna.
+      ...(event.firmaAt && event.startsAt ? [presence("firma", originIata, new Date(event.firmaAt).getTime(), new Date(event.startsAt).getTime(), new Date(event.firmaAt).getTime())] : event.startsAt ? [presence("departure", originIata, new Date(event.startsAt).getTime(), new Date(event.startsAt).getTime(), new Date(event.startsAt).getTime())] : []),
       ...(event.endsAt ? [presence("arrival", destinationIata, new Date(event.endsAt).getTime(), Infinity, new Date(event.endsAt).getTime())] : []),
     ];
   }
