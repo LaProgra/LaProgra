@@ -28,10 +28,7 @@ import {
   formatEventTime,
 } from "../../lib/timeZone";
 import { getAirportCity, getAirportCoordinates } from "../../lib/airports";
-import {
-  getEventRoute,
-  isProgrammedActivity,
-} from "../../lib/scheduleAnalysis";
+import { countFreeDays, getEventRoute } from "../../lib/scheduleAnalysis";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -47,12 +44,13 @@ function calculateSummary(schedule, period, timeZone, baseIata) {
     const date = getEventDisplayDate(event, timeZone);
     return date.month === period.month && date.year === period.year;
   });
-  const daysInMonth = new Date(period.year, period.month, 0).getDate();
-  const programmedDays = new Set(
-    events.filter(isProgrammedActivity).map((event) => {
-      const date = getEventDisplayDate(event, timeZone);
-      return `${date.year}-${date.month}-${date.day}`;
-    }),
+  // Días libres: no trabajados, con vacaciones y descansos incluidos. La
+  // cuenta la hace countFreeDays a partir de `type`, no de una lista de
+  // etiquetas: ver el comentario de src/lib/scheduleAnalysis.js.
+  const freeDays = countFreeDays(
+    { todos: events },
+    period,
+    (event) => getEventDisplayDate(event, timeZone)?.day,
   );
   const timed = events.filter(
     (event) => event.startsAt && event.endsAt && event.type !== "rest",
@@ -148,8 +146,7 @@ function calculateSummary(schedule, period, timeZone, baseIata) {
     totalHours,
     early,
     late,
-    freeDays: daysInMonth - programmedDays.size,
-    restDays: events.filter((event) => event.type === "rest").length,
+    freeDays,
     longest: durations.sort((a, b) => b.hours - a.hours)[0]?.hours || 0,
     longestLayover,
   };
@@ -371,7 +368,7 @@ export function SummaryView({
               icon={CalendarCheck2}
               label="Días libres"
               value={summary.freeDays}
-              detail="Días del mes sin actividad programada"
+              detail="Sin vuelos, cursos ni guardias: incluye vacaciones y descansos"
             />
             <Metric
               icon={Plane}
