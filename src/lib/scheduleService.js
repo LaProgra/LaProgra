@@ -681,6 +681,31 @@ export async function loadSwiftairCalendarSource(userId) {
   return data?.webcal_url || "";
 }
 
+// Último fallo de la sincronización automática, si lo hubo. Lo escribe el cron
+// (ver record_swiftair_sync_failure): el botón de reimportar enseña el error al
+// momento, así que aquí solo importan los fallos que ocurrieron sin nadie
+// mirando.
+export async function loadSyncFailure(userId) {
+  const { data, error } = await supabase
+    .from("swiftair_calendar_sources")
+    .select("last_sync_error, last_sync_failed_at")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data?.last_sync_error) return null;
+  return {
+    message: data.last_sync_error,
+    failedAt: data.last_sync_failed_at,
+  };
+}
+
+export async function clearSyncFailure(userId) {
+  const { error } = await supabase.rpc("clear_swiftair_sync_failure", {
+    target_user_id: userId,
+  });
+  if (error) throw error;
+}
+
 export async function syncSwiftairSchedule(webcalUrl) {
   const { data, error } = await supabase.functions.invoke("swiftair-sync", {
     body: { webcalUrl },

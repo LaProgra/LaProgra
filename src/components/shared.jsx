@@ -2,12 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BarChart3, CalendarDays, CircleAlert, LogOut, Settings } from "lucide-react";
 
-export function LaPrograMark({ compact = false }) {
-  return <div className="flex items-center gap-3"><div className="grid h-10 w-10 place-items-center rounded-[14px] bg-[#176BFF] text-white shadow-sm" aria-hidden="true"><CalendarDays size={21} strokeWidth={2.2}/></div>{!compact && <span className="text-[19px] font-semibold tracking-[-0.03em]">LaProgra</span>}</div>;
+// Punto rojo de aviso. Se usa encima del logo y junto a "Ajustes".
+export function AlertDot({ className = "" }) {
+  return <span aria-hidden="true" className={`block rounded-full bg-red-500 ring-2 ring-white dark:ring-[#101216] ${className}`} />;
+}
+
+export function LaPrograMark({ compact = false, alert = false }) {
+  return <div className="flex items-center gap-3"><div className="relative"><div className="grid h-10 w-10 place-items-center rounded-[14px] bg-[#176BFF] text-white shadow-sm" aria-hidden="true"><CalendarDays size={21} strokeWidth={2.2}/></div>{alert && <AlertDot className="absolute -right-0.5 -top-0.5 h-3 w-3" />}</div>{!compact && <span className="text-[19px] font-semibold tracking-[-0.03em]">LaProgra</span>}</div>;
 }
 
 
-export function ProfileMenuMark({ compact = false, onOpenSummary, onOpenSettings, onLogout }) {
+export function ProfileMenuMark({ compact = false, alert = false, onOpenSummary, onOpenSettings, onLogout }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const triggerRef = useRef(null);
@@ -76,8 +81,8 @@ export function ProfileMenuMark({ compact = false, onOpenSummary, onOpenSettings
   ) : null;
 
   return <>
-    <button ref={triggerRef} type="button" onClick={() => setOpen((value) => !value)} aria-label="Abrir menú de usuario" aria-haspopup="menu" aria-expanded={open} className={`flex items-center rounded-[14px] text-left transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-white/[.07] ${compact ? "p-0.5" : "w-full p-2"}`}>
-      <LaPrograMark compact={compact} />
+    <button ref={triggerRef} type="button" onClick={() => setOpen((value) => !value)} aria-label={alert ? "Abrir menú de usuario. Hay un aviso en Ajustes" : "Abrir menú de usuario"} aria-haspopup="menu" aria-expanded={open} className={`flex items-center rounded-[14px] text-left transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-white/[.07] ${compact ? "p-0.5" : "w-full p-2"}`}>
+      <LaPrograMark compact={compact} alert={alert} />
     </button>
     {portal}
   </>;

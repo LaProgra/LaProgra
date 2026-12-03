@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { BarChart3, CalendarDays, Clock3, Download, Menu, Plus, Settings, Users, X } from "lucide-react";
-import { ProfileMenuMark } from "../../components/shared";
+import { AlertDot, ProfileMenuMark } from "../../components/shared";
 
 export function TimeZoneSelector({
   timeZonePreference = "base",
@@ -69,8 +69,10 @@ export function AppNav({
   baseIata,
   onTimeZoneChange,
   onLogout,
+  syncFailure = null,
 }) {
   const [compactMenuOpen, setCompactMenuOpen] = useState(false);
+  const hasSyncFailure = Boolean(syncFailure);
   const items = [
     ["calendar", CalendarDays, "Calendario"],
     ["summary", BarChart3, "Resumen"],
@@ -86,7 +88,7 @@ export function AppNav({
   if (desktop) {
     return (
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[236px] flex-col border-r border-black/[.06] bg-white px-4 py-5 dark:border-white/[.07] dark:bg-[#101216] lg:flex">
-        <ProfileMenuMark onLogout={onLogout} />
+        <ProfileMenuMark alert={hasSyncFailure} onLogout={onLogout} />
         <nav className="mt-10 space-y-1">
           {items.map(([id, Icon, label]) => (
             <button
@@ -96,6 +98,9 @@ export function AppNav({
             >
               <Icon size={19} />
               {label}
+              {id === "settings" && hasSyncFailure && (
+                <AlertDot className="ml-auto h-2.5 w-2.5 ring-transparent" />
+              )}
             </button>
           ))}
         </nav>
@@ -121,7 +126,7 @@ export function AppNav({
     <>
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-black/[.08] bg-white/90 px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl dark:border-white/[.08] dark:bg-[#101216]/90 lg:hidden">
         <div className="mx-auto grid max-w-md grid-cols-3 items-center">
-          <div className="justify-self-start"><ProfileMenuMark compact onOpenSummary={() => setActive("summary")} onOpenSettings={() => setActive("settings")} onLogout={onLogout} /></div>
+          <div className="justify-self-start"><ProfileMenuMark compact alert={hasSyncFailure} onOpenSummary={() => setActive("summary")} onOpenSettings={() => setActive("settings")} onLogout={onLogout} /></div>
           <button type="button" onClick={() => setActive("compare")} className={`flex min-h-13 min-w-20 flex-col items-center justify-center gap-1 justify-self-center rounded-xl text-[10px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active === "compare" ? "text-[#176BFF]" : "text-slate-500 dark:text-slate-400"}`}><Users size={21} strokeWidth={active === "compare" ? 2.5 : 2} />Comparar</button>
           <button type="button" onClick={() => setCompactMenuOpen((value) => !value)} aria-label="Acciones del calendario" aria-expanded={compactMenuOpen} className="grid h-11 w-11 place-items-center justify-self-end rounded-[14px] text-slate-600 transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-slate-300 dark:hover:bg-white/[.07]">{compactMenuOpen ? <X size={22} /> : <Menu size={23} />}</button>
         </div>

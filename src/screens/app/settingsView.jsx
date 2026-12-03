@@ -5,6 +5,7 @@ import {
   CircleAlert,
   MapPin,
   Moon,
+  RefreshCw,
   Sun,
   UserRound,
 } from "lucide-react";
@@ -33,7 +34,11 @@ export function SettingsView({
   onToggleIncludeManualEventsInPdf,
   onDeleteAccount,
   onBack,
+  syncFailure = null,
+  onRetrySync,
 }) {
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState("");
   const [editing, setEditing] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState(false);
   const [username, setUsername] = useState(profile.username);
@@ -78,6 +83,64 @@ export function SettingsView({
       <p className="mt-2 text-slate-500">
         Personaliza tu experiencia en LaProgra.
       </p>
+      {syncFailure && (
+        <section
+          role="alert"
+          className="mt-6 overflow-hidden rounded-[20px] border border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/25"
+        >
+          <div className="flex items-start gap-4 p-5">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-red-100 text-red-600 dark:bg-red-950/60 dark:text-red-400">
+              <CircleAlert size={19} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-red-900 dark:text-red-200">
+                La programación no se ha podido actualizar sola
+              </p>
+              <p className="mt-1 text-sm text-red-800 dark:text-red-300">
+                {syncFailure.message}
+              </p>
+              {syncFailure.failedAt && (
+                <p className="mt-1 text-xs text-red-700/80 dark:text-red-400/80">
+                  Último intento:{" "}
+                  {new Intl.DateTimeFormat("es-ES", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  }).format(new Date(syncFailure.failedAt))}
+                </p>
+              )}
+              {retryError && (
+                <p className="mt-2 text-xs font-medium text-red-800 dark:text-red-300">
+                  {retryError}
+                </p>
+              )}
+            </div>
+            {onRetrySync && (
+              <Button
+                variant="secondary"
+                disabled={retrying}
+                onClick={async () => {
+                  setRetrying(true);
+                  setRetryError("");
+                  try {
+                    await onRetrySync();
+                  } catch (error) {
+                    setRetryError(
+                      error instanceof Error
+                        ? error.message
+                        : "No se ha podido reimportar. Prueba desde Programación.",
+                    );
+                  } finally {
+                    setRetrying(false);
+                  }
+                }}
+              >
+                <RefreshCw size={16} className={retrying ? "animate-spin" : ""} />
+                {retrying ? "Reintentando…" : "Reintentar"}
+              </Button>
+            )}
+          </div>
+        </section>
+      )}
       <section className="mt-8 overflow-hidden rounded-[20px] border border-black/[.06] bg-white dark:border-white/[.07] dark:bg-[#14171A]">
         {!editing ? (
           <div className="flex items-center gap-4 p-5">
