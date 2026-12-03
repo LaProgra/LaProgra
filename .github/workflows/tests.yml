@@ -23,6 +23,8 @@ jobs:
       # necesidad de levantar la app.
       - run: npm run typecheck:parser
 
+      - run: npm run typecheck:edge
+
       - run: npm test
 
       - run: npm run build

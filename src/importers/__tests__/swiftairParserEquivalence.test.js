@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { importSwiftairSchedule } from "../swiftairScheduleImporter";
-import { createSwiftairParser } from "../../../supabase/functions/swiftair-sync/swiftairParser";
+import { createSwiftairParser } from "../../../supabase/functions/swiftair-sync/swiftairParser.js";
 import basico from "./fixtures/calendario-basico.ics?raw";
 import bertas from "./fixtures/calendario-bertas.ics?raw";
 

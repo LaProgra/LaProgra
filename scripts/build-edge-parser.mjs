@@ -1,11 +1,16 @@
 #!/usr/bin/env node
-// Genera la copia TypeScript del parser para la Edge Function.
+// Genera la copia del parser para la Edge Function.
 //
 // Por qué una copia y no un import: Supabase despliega cada función con su
-// propia carpeta como raíz. Un `import ../../../src/...` no está disponible en
-// el despliegue, así que la función necesita el fichero dentro.
+// propia carpeta como raíz, así que un `import ../../../src/...` no existe en
+// el despliegue.
 //
-// Lo que evita que esto sea duplicación manual:
+// Qué se genera:
+//   · swiftairParser.js   — copia literal de la fuente (JS con JSDoc)
+//   · swiftairParser.ts   — re-export tipado; es el que importa index.ts para
+//                           que Deno cargue el .js como módulo ES
+//
+// Lo que evita que sea duplicación manual:
 //   · la fuente es única (src/importers/swiftairParser.js)
 //   · este script la regenera
 //   · un test compara ambas y falla si alguien edita solo una
@@ -14,18 +19,62 @@ import { fileURLToPath } from "node:url";
 
 const raiz = fileURLToPath(new URL("..", import.meta.url));
 const fuente = `${raiz}src/importers/swiftairParser.js`;
-const destino = `${raiz}supabase/functions/swiftair-sync/swiftairParser.ts`;
+const destinoJs = `${raiz}supabase/functions/swiftair-sync/swiftairParser.js`;
+const destinoTs = `${raiz}supabase/functions/swiftair-sync/swiftairParser.ts`;
 
-const cabecera = `// GENERADO — no editar a mano.
+const cabeceraJs = `// GENERADO — no editar a mano.
 // Fuente: src/importers/swiftairParser.js
 // Regenerar: npm run build:edge-parser
-// Es una copia en TypeScript porque la Edge Function se despliega con su propia
-// carpeta como raíz y no puede importar desde src/. Los tipos salen de los
-// JSDoc de la fuente.
 
 `;
 
 const cuerpo = readFileSync(fuente, "utf8").replace(/^\/\/ @ts-check\n/, "");
+writeFileSync(destinoJs, cabeceraJs + cuerpo, "utf8");
 
-writeFileSync(destino, cabecera + cuerpo, "utf8");
-console.log(`Generado ${destino.replace(raiz, "")}`);
+const cabeceraTs = `// GENERADO — no editar a mano.
+// Regenerar: npm run build:edge-parser
+//
+// Deno necesita un módulo ES para importar el .js generado. Los tipos se
+// declaran aquí a mano a partir de los JSDoc de la fuente; la implementación
+// no se duplica.
+export type DateParts = { year: number; month: number; day: number };
+
+export type ParserContext = {
+  swiftairCodesByIdent: Map<string, { slab: string; explanation: string }>;
+  airlineIataByIcao: Map<string, string>;
+  getAirportCity: (iata: string) => string;
+  getDateInTimeZone: (timeZone: string, instant: string) => DateParts;
+  zonedDateTimeToUtc: (date: DateParts, time: string, timeZone: string) => string | null;
+};
+
+export type SwiftairEvent = {
+  uid: string;
+  day: number;
+  month: number;
+  year: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  firmaAt: string | null;
+  legs: Array<{
+    sequence: number;
+    flightNumber: string;
+    originIata: string;
+    destinationIata: string;
+    departureAt: string;
+    arrivalAt: string;
+  }>;
+  label: string;
+  desc: string;
+  type: "duty" | "rest" | "reserve" | "training";
+  flightNumber: string;
+  originIata: string;
+  destinationIata: string;
+  situated: boolean;
+};
+
+// @ts-ignore — el .js no lleva declaraciones; los tipos de arriba son el contrato
+export { createSwiftairParser } from "./swiftairParser.js";
+`;
+writeFileSync(destinoTs, cabeceraTs, "utf8");
+
+console.log("Generado swiftairParser.js y swiftairParser.ts");
