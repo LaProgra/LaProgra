@@ -3,6 +3,8 @@ import { corsHeaders as supabaseCorsHeaders } from "npm:@supabase/supabase-js@2/
 // Parser compartido, generado desde src/importers/swiftairParser.js con
 // `npm run build:edge-parser`. No editar swiftairParser.ts a mano.
 import { createSwiftairParser } from "./swiftairParser.ts";
+// Mensaje legible y sin rastro del enlace. Mismo módulo que usa el cliente.
+import { describeSyncError, redactSyncError } from "../../../src/lib/syncErrors.js";
 
 type DateParts = { year: number; month: number; day: number };
 
@@ -325,7 +327,12 @@ async function downloadCalendar(rawUrl: string) {
       url = normalizeCalendarUrl(new URL(location, url).toString());
       continue;
     }
-    if (!response.ok) throw new Error("No se ha podido descargar el calendario de Swiftair.");
+    // El código viaja en el mensaje para que el cliente pueda distinguir un
+    // enlace caducado (401/403) de una caída del servidor (5xx). La URL no
+    // se menciona nunca.
+    if (!response.ok) {
+      throw new Error(`No se ha podido descargar el calendario de Swiftair (HTTP ${response.status}).`);
+    }
     const contentLength = Number(response.headers.get("content-length") || 0);
     if (contentLength > MAX_CALENDAR_BYTES) throw new Error("El calendario supera el tamaño permitido.");
 
@@ -415,6 +422,23 @@ async function syncCalendar(userId: string, rawUrl: string, saveSource: boolean)
   };
 }
 
+// Deja constancia del fallo para que la app pueda avisar. El error se limpia
+// en cuanto una sincronización sale bien.
+async function recordFailure(userId: string, syncError: unknown) {
+  const message = redactSyncError(describeSyncError(syncError));
+  const { error } = await admin.rpc("record_swiftair_sync_failure", {
+    target_user_id: userId,
+    failure_message: message,
+  });
+  // Si ni esto funciona, queda el log: no vale la pena tumbar el cron entero.
+  if (error) console.error("No se pudo anotar el fallo de sincronización", { userId, message: error.message });
+}
+
+async function clearFailure(userId: string) {
+  const { error } = await admin.rpc("clear_swiftair_sync_failure", { target_user_id: userId });
+  if (error) console.error("No se pudo limpiar el fallo de sincronización", { userId, message: error.message });
+}
+
 async function runCronSync() {
   const { data: sources, error } = await admin
     .from("swiftair_calendar_sources")
@@ -431,12 +455,14 @@ async function runCronSync() {
       if (result.changed) changedSources += 1;
       prunedEvents += result.prunedEvents;
       syncedSources += 1;
+      await clearFailure(source.user_id);
     } catch (syncError) {
       console.error("No se pudo sincronizar una programación Swiftair", {
         userId: source.user_id,
         message: syncError instanceof Error ? syncError.message : "Error desconocido",
       });
       failures.push(source.user_id);
+      await recordFailure(source.user_id, syncError);
     }
   }
   return { syncedSources, changedSources, prunedEvents, failedSources: failures.length };

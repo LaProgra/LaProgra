@@ -17,6 +17,9 @@ import { supabase } from "./lib/supabaseClient";
 import {
   loadProfile,
   loadScheduleEvents,
+  loadSyncFailure,
+  clearSyncFailure,
+  loadSwiftairCalendarSource,
   deleteScheduleMonth,
   saveAdditionalScheduleEvents,
   saveManualEvent,
@@ -58,6 +61,9 @@ export default function App() {
   const [showSlabTimes, setShowSlabTimes] = useState(false);
   const [showRestDayEvents, setShowRestDayEvents] = useState(false);
   const [active, setActive] = useState("calendar");
+  // Último fallo de la sincronización automática (la del cron, sin nadie
+  // mirando). Si existe, la app lo señala en el logo y en Ajustes.
+  const [syncFailure, setSyncFailure] = useState(null);
 
   const hydrate = async (userId) => {
     const requestId = ++hydrationRequest.current;
@@ -85,6 +91,12 @@ export default function App() {
       const { events } = await loadScheduleEvents(userId);
       if (requestId !== hydrationRequest.current) return;
       setSchedule(events);
+      // Un fallo del aviso no puede impedir abrir la app.
+      loadSyncFailure(userId)
+        .then((failure) => {
+          if (requestId === hydrationRequest.current) setSyncFailure(failure);
+        })
+        .catch((error) => console.error("No se pudo leer el estado de la sincronización", error));
       setScreen("app");
     } catch (error) {
       if (requestId !== hydrationRequest.current) return;
@@ -220,6 +232,13 @@ export default function App() {
       throw new Error("Sesión no válida.");
     }
     const result = await syncSwiftairSchedule(webcalUrl);
+    // Si la reimportación va bien, el aviso del cron deja de tener sentido:
+    // el usuario acaba de comprobar que el enlace funciona.
+    if (syncFailure) {
+      clearSyncFailure(session.user.id)
+        .then(() => setSyncFailure(null))
+        .catch((error) => console.error("No se pudo limpiar el aviso de sincronización", error));
+    }
     // La sincronización solo reemplaza los eventos futuros en la base de
     // datos, así que el estado local se recarga desde ahí (fuente de verdad).
     const { events } = await loadScheduleEvents(session.user.id);
@@ -309,6 +328,7 @@ export default function App() {
             baseIata={profile.base}
             onTimeZoneChange={updateDisplayTimeZone}
             onLogout={logout}
+            syncFailure={syncFailure}
           />
           <main className="lg:pl-[236px]">
             {active === "calendar" && (
@@ -379,6 +399,13 @@ export default function App() {
                 }}
                 onDeleteAccount={deleteAccount}
                 onLogout={logout}
+                syncFailure={syncFailure}
+                onRetrySync={async () => {
+                  // Reintenta con el enlace guardado y, si va bien, la propia
+                  // syncSchedule limpia el aviso.
+                  const url = await loadSwiftairCalendarSource(session?.user?.id);
+                  await syncSchedule(url);
+                }}
                 onBack={() => setActive("calendar")}
               />
             )}
