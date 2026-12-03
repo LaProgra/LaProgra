@@ -1,0 +1,16 @@
+"Asunto","Fecha de comienzo","Comienzo","Fecha de finalización","Finalización","Todo el día","Reminder on/off","Reminder Date","Reminder Time","Meeting Organizer","Required Attendees","Optional Attendees","Recursos de la reunión","Billing Information","Categories","Description","Location","Mileage","Priority","Private","Sensitivity","Show time as"
+"Firma 06:25 Pairing 3113","04/09/2026","06:25","04/09/2026","07:25","Falso","Falso","","","","","","","","","","","","Normal","Falso","Normal","2"
+"IB781  MAD0530-BER0835 / 320","04/09/2026","07:30","04/09/2026","10:35","Falso","Verdadero","03/09/2026","21:00","","","","","","","
+CABINA
+--------
+CT->E  3
+PILOTO DE PRUEBA, UNO
+","","","","Normal","Falso","Normal","2"
+"IB788  BER0435-MAD0745 / 320","05/09/2026","06:35","05/09/2026","09:45","Falso","Falso","","","","","","","","","","","","Normal","Falso","Normal","2"
+"S5 - ALUMNO / equipo: AB1","01/09/2026","15:31","01/09/2026","23:59","Falso","Falso","","","","","","","","","","","","Normal","Falso","Normal","2"
+"X - DIA LIBRE","12/09/2026","00:01","13/09/2026","23:59","Verdadero","Falso","","","","","","","","","","","","Normal","Falso","Normal","2"
+"X - DIA LIBRE","23/09/2026","00:01","24/09/2026","23:59","Verdadero","Falso","","","","","","","","","","","","Normal","Falso","Normal","2"
+"Firma 14:35 Pairing 3585","25/09/2026","14:35","25/09/2026","15:50","Falso","Falso","","","","","","","","","","","","Normal","Falso","Normal","2"
+"IB785  MAD1350-BER1700 / 32D","25/09/2026","15:50","25/09/2026","19:00","Falso","Verdadero","24/09/2026","21:00","","","","","","","","","","Normal","Falso","Normal","2"
+"IB786  BER1750-MAD2100 / 32D","25/09/2026","19:50","25/09/2026","23:00","Falso","Falso","","","","","","","","","","","","Normal","Falso","Normal","2"
+"VA - VACACIONES","01/12/2026","00:00","01/12/2026","23:59","Verdadero","Falso","","","","","","","","","","","","Normal","Falso","Normal","2"

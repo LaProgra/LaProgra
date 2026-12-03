@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link2, RefreshCw, Trash2, Upload } from "lucide-react";
 import { getScheduleImportMethod, importSchedule } from "../../importers";
+import { readScheduleFile } from "../../lib/scheduleFile";
 import { loadSwiftairCalendarSource } from "../../lib/scheduleService";
 import { Button, Input } from "../../components/shared";
 
@@ -82,7 +83,7 @@ export function ScheduleSettings({
     setImportSuccess("");
     try {
       const parsed = await importSchedule(
-        importMethod === "pdf" ? file : await file.text(),
+        importMethod === "pdf" ? file : await readScheduleFile(file),
         airline,
       );
       const count = Object.values(parsed.events).flat().length;
