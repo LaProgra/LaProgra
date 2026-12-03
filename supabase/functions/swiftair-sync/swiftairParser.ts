@@ -39,5 +39,12 @@ export type SwiftairEvent = {
   situated: boolean;
 };
 
-// @ts-ignore — el .js no lleva declaraciones; los tipos de arriba son el contrato
-export { createSwiftairParser } from "./swiftairParser.js";
+// Se declara la firma real en vez de silenciar el import con @ts-ignore: así
+// index.ts se valida contra el tipo de retorno y un cambio de forma (como pasar
+// de un array plano a { events, period }) rompe el typecheck.
+export const createSwiftairParser: (context: ParserContext) => {
+  importSwiftairSchedule(text: string): {
+    events: Record<number, SwiftairEvent[]>;
+    period: { month: number; year: number } | null;
+  };
+} = (await import("./swiftairParser.js")).createSwiftairParser;

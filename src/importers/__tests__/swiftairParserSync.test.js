@@ -30,9 +30,11 @@ describe("copia del parser para la Edge Function", () => {
 
   it("el puente .ts solo reexporta, no duplica implementación", () => {
     // Deno necesita un módulo ES; el puente es lo que importa index.ts.
-    expect(puente).toContain('from "./swiftairParser.js"');
+    // Debe cargar la copia generada, sea con import estático o dinámico.
+    expect(puente).toContain('"./swiftairParser.js"');
     expect(puente).not.toContain("function importSwiftairSchedule");
-    expect(puente.length).toBeLessThan(3000);
+    expect(puente).not.toContain("function parseVEvents");
+    expect(puente.length).toBeLessThan(4000);
   });
 
   it("la Edge Function ya no contiene su propia copia del parser", () => {

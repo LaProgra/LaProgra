@@ -1,59 +1,108 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { createSwiftairParser } from "../../../supabase/functions/swiftair-sync/swiftairParser.js";
 
-// Este test existe por un bug real: al hacer async `parseSwiftairCalendar`
-// (los CSV se leen con Deno.readTextFile), la llamada se quedó sin `await` y
-// la Edge Function fallaba con "events.filter is not a function" en cada sync.
+// Este test existe por un fallo real que se escapó dos veces: el parser devuelve
+// { events, period }, y la Edge Function seguía tratándolo como el array plano
+// que devolvía antes de unificar el código. Resultado: "events.filter is not a
+// function" en cada sincronización.
 //
-// Los tests del parser no lo veían porque probaban el parser por dentro, no la
-// función que lo llama. Aquí se replica el flujo de syncCalendar con las mismas
-// funciones puras que usa index.ts.
+// El test anterior comprobaba que la línea llevara 'await'. Era un test sobre el
+// texto del código: pasaba con el bug dentro. Este ejecuta el camino de verdad.
 
 const raiz = new URL("../../../", import.meta.url);
-const index = readFileSync(new URL("supabase/functions/swiftair-sync/index.ts", raiz), "utf8");
+const leerCsv = (name) => readFileSync(new URL(`supabase/functions/swiftair-sync/data/${name}`, raiz), "utf8");
+const parseCsvRows = (text) => text.trim().split(/\r?\n/).map((line) => line.split(",").map((cell) => cell.trim()));
 
-// Las piezas del flujo, extraídas tal cual están en index.ts para que el test
-// falle si alguien cambia una sin la otra.
+const [airlines, airports, codes] = ["airlines.csv", "airports.csv", "swt_codes.csv"].map(leerCsv);
+const cityByIata = new Map(parseCsvRows(airports).slice(1).map(([iata, city]) => [iata.toUpperCase(), city]));
+
+// Mismo contexto que monta Deno en loadStaticData().
+const parser = createSwiftairParser({
+  airlineIataByIcao: new Map(parseCsvRows(airlines).slice(1).map(([iata, icao]) => [icao.toUpperCase(), iata.toUpperCase()])),
+  swiftairCodesByIdent: new Map(parseCsvRows(codes).slice(1).map(([ident, slab, explanation]) => [
+    ident.toUpperCase(), { slab: slab || ident, explanation: explanation || "" },
+  ])),
+  getAirportCity: (iata) => cityByIata.get(String(iata || "").toUpperCase()) || "",
+  getDateInTimeZone: (timeZone, instant) => {
+    const date = new Date(instant);
+    return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+  },
+  zonedDateTimeToUtc: () => "2026-07-01T10:00:00.000Z",
+});
+
+// Las funciones puras de index.ts, replicadas para poder ejercitarlas.
 const eventTimestamp = (event) =>
   event.startsAt ? new Date(event.startsAt).getTime() : Date.UTC(event.year, event.month - 1, event.day);
+
+const flattenScheduleEvents = (eventsByDay) => Object.values(eventsByDay || {}).flat();
 
 function filterRecentEvents(events, now) {
   const firstDayOfPreviousMonth = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1);
   return events.filter((event) => eventTimestamp(event) >= firstDayOfPreviousMonth);
 }
 
+const ics = `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:vuelo-1
+DTSTART:20260701T060000Z
+DTEND:20260701T090000Z
+SUMMARY:IB3160 MAD-LHR
+LOCATION:MAD 06:00 LHR 09:00
+END:VEVENT
+BEGIN:VEVENT
+UID:vuelo-viejo
+DTSTART:20200101T060000Z
+DTEND:20200101T090000Z
+SUMMARY:IB3161 MAD-BCN
+END:VEVENT
+END:VCALENDAR`;
+
 describe("flujo de sincronización", () => {
-  it("index.ts espera al parser antes de filtrar", () => {
-    // La línea exacta que provocó el bug: sin await, filterRecentEvents recibe
-    // una Promise.
-    const linea = index
-      .split("\n")
-      .find((l) => l.includes("filterRecentEvents(") && !l.includes("function filterRecentEvents"));
+  it("el parser devuelve un objeto agrupado por día, no un array", () => {
+    // La forma que rompió la Edge Function.
+    const parsed = parser.importSwiftairSchedule(ics);
 
-    expect(linea).toBeDefined();
-    expect(linea).toContain("await parseSwiftairCalendar");
+    expect(Array.isArray(parsed)).toBe(false);
+    expect(parsed).toHaveProperty("events");
+    expect(parsed).toHaveProperty("period");
   });
 
-  it("parseSwiftairCalendar es async (y por eso necesita await)", () => {
-    expect(index).toContain("async function parseSwiftairCalendar");
+  it("pasar ese objeto tal cual a filterRecentEvents reproduce el error original", () => {
+    const parsed = parser.importSwiftairSchedule(ics);
+
+    expect(() => filterRecentEvents(parsed, new Date())).toThrow(/filter is not a function/);
   });
 
-  it("pasar una Promise a filterRecentEvents reproduce el error original", () => {
-    // Se documenta el fallo que había, para que quede claro qué se arregla.
-    expect(() => filterRecentEvents(Promise.resolve([]), new Date()))
-      .toThrow(TypeError);
-    expect(() => filterRecentEvents(Promise.resolve([]), new Date()))
-      .toThrow(/filter is not a function/);
+  it("con los eventos extraídos sí filtra, y descarta el pasado", () => {
+    const parsed = parser.importSwiftairSchedule(ics);
+    const todos = flattenScheduleEvents(parsed.events);
+
+    // Hay dos eventos en el ICS.
+    expect(todos).toHaveLength(2);
+
+    // Filtrado a 1 de julio: el del mismo día entra, el de 2020 no.
+    const recientes = filterRecentEvents(todos, new Date("2026-07-01T00:00:00Z"));
+    expect(recientes).toHaveLength(1);
+    expect(recientes[0].uid).toBe("vuelo-1");
+
+    // Filtrado a diciembre: ambos son pasado, así que la sync avisaría de que
+    // no hay actividades recientes (mensaje que el usuario ve tal cual).
+    expect(filterRecentEvents(todos, new Date("2026-12-03T00:00:00Z"))).toHaveLength(0);
   });
 
-  it("con el resultado resuelto sí filtra", async () => {
-    const eventos = [
-      { startsAt: "2026-12-01T08:00:00.000Z", year: 2026, month: 12, day: 1 },
-      { startsAt: "2020-01-01T08:00:00.000Z", year: 2020, month: 1, day: 1 },
-    ];
-    const resultado = filterRecentEvents(await Promise.resolve(eventos), new Date("2026-12-03T00:00:00Z"));
+  it("index.ts extrae .events antes de filtrar", () => {
+    // Contrato con el código real: si alguien vuelve a pasar el objeto entero,
+    // el test de arriba ya explica qué pasa.
+    const index = readFileSync(new URL("supabase/functions/swiftair-sync/index.ts", raiz), "utf8");
+    // La llamada y la línea de arriba, que es donde se hace el await.
+    const lineas = index.split("\n");
+    const indice = lineas.findIndex(
+      (l) => l.includes("filterRecentEvents(") && !l.includes("function filterRecentEvents"),
+    );
+    const contexto = lineas.slice(indice - 2, indice + 1).join("\n");
 
-    expect(resultado).toHaveLength(1);
-    expect(resultado[0].year).toBe(2026);
+    expect(contexto).toContain("await parseSwiftairCalendar(text)");
+    expect(contexto).toContain(".events");
   });
 });
