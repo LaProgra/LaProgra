@@ -228,6 +228,12 @@ async function parseSwiftairCalendar(text: string) {
   return (await getParser()).importSwiftairSchedule(text);
 }
 
+// El parser devuelve los eventos agrupados por día; aquí se necesitan sueltos
+// para filtrar y serializar.
+function flattenScheduleEvents(eventsByDay: Record<string, CalendarEvent[]>): CalendarEvent[] {
+  return Object.values(eventsByDay || {}).flat();
+}
+
 function eventTimestamp(event: Pick<CalendarEvent, "startsAt" | "year" | "month" | "day">) {
   return event.startsAt
     ? new Date(event.startsAt).getTime()
@@ -370,10 +376,13 @@ async function syncCalendar(userId: string, rawUrl: string, saveSource: boolean)
 
   const { text, normalizedUrl } = await downloadCalendar(rawUrl);
   const now = new Date();
-  // parseSwiftairCalendar es async (los CSV se leen con Deno.readTextFile):
-  // sin el await, filterRecentEvents recibe una Promise y revienta con
-  // "events.filter is not a function".
-  const recentEvents = filterRecentEvents(await parseSwiftairCalendar(text), now);
+  // Dos trampas aquí, y las dos han roto producción:
+  //   · parseSwiftairCalendar es async (los CSV se leen con Deno.readTextFile),
+  //     así que hace falta el await.
+  //   · devuelve { events, period }, no un array: hay que quedarse con .events
+  //     antes de filtrar. Un objeto tampoco tiene .filter.
+  const parsed = await parseSwiftairCalendar(text);
+  const recentEvents = filterRecentEvents(flattenScheduleEvents(parsed.events), now);
   if (!recentEvents.length) throw new Error("No se han encontrado actividades posteriores al primer día del mes anterior.");
 
   if (saveSource) {
