@@ -1,5 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders as supabaseCorsHeaders } from "npm:@supabase/supabase-js@2/cors";
+// Parser compartido, generado desde src/importers/swiftairParser.js con
+// `npm run build:edge-parser`. No editar swiftairParser.ts a mano.
+import { createSwiftairParser } from "./swiftairParser.ts";
 
 type DateParts = { year: number; month: number; day: number };
 
@@ -123,56 +126,14 @@ async function releaseCronLease() {
   if (error) console.error("No se pudo liberar el lease del cron", error.message);
 }
 
+// Utilidades que no forman parte del parser compartido: las usa la Edge
+// Function para leer sus CSV y convertir horas en su propio contexto.
 function parseCsvRows(text: string) {
   return text
     .trim()
     .split(/\r?\n/)
     .map((line) => line.split(",").map((cell) => cell.trim()));
 }
-
-async function loadStaticData() {
-  const [airlines, airports, swiftairCodes] = await Promise.all([
-    Deno.readTextFile(new URL("./data/airlines.csv", import.meta.url)),
-    Deno.readTextFile(new URL("./data/airports.csv", import.meta.url)),
-    Deno.readTextFile(new URL("./data/swt_codes.csv", import.meta.url)),
-  ]);
-
-  const airlineIataByIcao = new Map(
-    parseCsvRows(airlines)
-      .slice(1)
-      .map(([iata, icao]) => [icao.toUpperCase(), iata.toUpperCase()]),
-  );
-  const airportCityByIata = new Map<string, string>();
-  parseCsvRows(airports)
-    .slice(1)
-    .forEach(([iata, city]) => {
-      const normalizedIata = (iata || "").trim().toUpperCase();
-      const normalizedCity = (city || "").trim();
-      if (normalizedIata && normalizedCity) {
-        airportCityByIata.set(normalizedIata, normalizedCity);
-      }
-    });
-  const swiftairCodesByIdent = new Map<string, { slab: string; explanation: string }>();
-
-  parseCsvRows(swiftairCodes)
-    .slice(1)
-    .forEach(([ident, slab, explanation]) => {
-      ident
-        .toUpperCase()
-        .split("/")
-        .map((alias) => alias.trim().split(/\s+/)[0])
-        .filter(Boolean)
-        .forEach((alias) => {
-          if (!swiftairCodesByIdent.has(alias)) {
-            swiftairCodesByIdent.set(alias, { slab, explanation });
-          }
-        });
-    });
-
-  return { airlineIataByIcao, airportCityByIata, swiftairCodesByIdent };
-}
-
-const { airlineIataByIcao, airportCityByIata, swiftairCodesByIdent } = await loadStaticData();
 
 function getTimeZoneOffset(date: Date, timeZone: string) {
   const offset = new Intl.DateTimeFormat("en-US", {
@@ -213,247 +174,58 @@ function getDateInUtc(instant: string): DateParts {
   };
 }
 
-function unfoldIcsLines(text: string) {
-  return text.replace(/\r\n?/g, "\n").split("\n").reduce<string[]>((lines, line) => {
-    if (/^[ \t]/.test(line) && lines.length) {
-      lines[lines.length - 1] += line.slice(1);
-    } else {
-      lines.push(line);
-    }
-    return lines;
-  }, []);
-}
+// El parser vive en swiftairParser.ts (generado desde el cliente). Aquí solo
+// se le pasa lo que en Deno no puede venir de un CSV empaquetado.
+let parser: ReturnType<typeof createSwiftairParser> | null = null;
 
-function unescapeIcsValue(value: string) {
-  return value
-    .replace(/\\n/gi, "\n")
-    .replace(/\\,/g, ",")
-    .replace(/\\;/g, ";")
-    .replace(/\\\\/g, "\\");
-}
+async function loadStaticData() {
+  const [airlines, airports, swiftairCodes] = await Promise.all([
+    Deno.readTextFile(new URL("./data/airlines.csv", import.meta.url)),
+    Deno.readTextFile(new URL("./data/airports.csv", import.meta.url)),
+    Deno.readTextFile(new URL("./data/swt_codes.csv", import.meta.url)),
+  ]);
 
-function parseIcsProperty(line: string) {
-  const separator = line.indexOf(":");
-  if (separator === -1) return null;
-
-  const [name, ...parameters] = line.slice(0, separator).split(";");
-  return {
-    name: name.toUpperCase(),
-    params: Object.fromEntries(
-      parameters.map((parameter) => {
-        const [key, value = ""] = parameter.split("=");
-        return [key.toUpperCase(), value.replace(/^"|"$/g, "")];
-      }),
-    ),
-    value: unescapeIcsValue(line.slice(separator + 1)),
-  };
-}
-
-function parseVEvents(text: string) {
-  const events: Record<string, IcsProperty>[] = [];
-  let properties: Record<string, IcsProperty> | null = null;
-
-  unfoldIcsLines(text).forEach((line) => {
-    if (line === "BEGIN:VEVENT") {
-      properties = {};
-      return;
-    }
-    if (line === "END:VEVENT") {
-      if (properties) events.push(properties);
-      properties = null;
-      return;
-    }
-    if (!properties) return;
-
-    const property = parseIcsProperty(line);
-    if (property && ["UID", "DTSTART", "DTEND", "SUMMARY", "DESCRIPTION", "LOCATION"].includes(property.name)) {
-      properties[property.name] = property;
-    }
-  });
-
-  return events;
-}
-
-function parseIcsDateTime(property?: IcsProperty) {
-  if (!property?.value) return null;
-  const match = property.value.trim().match(
-    /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?)?(Z)?$/,
+  const airlineIataByIcao = new Map(
+    parseCsvRows(airlines)
+      .slice(1)
+      .map(([iata, icao]) => [icao.toUpperCase(), iata.toUpperCase()]),
   );
-  if (!match) return null;
-
-  const date = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
-  const isAllDay = property.params.VALUE === "DATE" || !match[4];
-  if (isAllDay) {
-    return {
-      date,
-      instant: new Date(Date.UTC(date.year, date.month - 1, date.day)).toISOString(),
-      isAllDay: true,
-    };
-  }
-
-  const time = `${match[4]}:${match[5]}:${match[6] || "00"}`;
-  const instant = match[7]
-    ? new Date(Date.UTC(date.year, date.month - 1, date.day, Number(match[4]), Number(match[5]), Number(match[6] || 0))).toISOString()
-    : zonedDateTimeToUtc(date, time, property.params.TZID || "UTC");
-
-  return { date, instant, isAllDay: false };
-}
-
-function normalizeToken(value: string) {
-  return value.trim().split(/\s+/)[0]?.toUpperCase().replace(/\.+$/, "") || "";
-}
-
-function getActivityType(code: string): CalendarEvent["type"] {
-  if (REST_CODES.has(code)) return "rest";
-  if (RESERVE_CODES.has(code)) return "reserve";
-  if (TRAINING_CODES.has(code) || /^(CR|LPC|OL|OPC|SM)/.test(code)) return "training";
-  return "duty";
-}
-
-function normalizeFlightNumber(value: string) {
-  const source = value.toUpperCase();
-  if (/^\d+P?$/.test(source)) return `WT${source}`;
-  const icaoMatch = source.match(/^([A-Z]{3})(\d.*)$/);
-  if (!icaoMatch) return source;
-  return `${airlineIataByIcao.get(icaoMatch[1]) || icaoMatch[1]}${icaoMatch[2]}`;
-}
-
-function parseReportingTime(description: string, date: DateParts) {
-  const match = description.match(/reporting\s+time\s*:\s*(\d{2})(\d{2})/i);
-  if (!match) return null;
-  return new Date(Date.UTC(date.year, date.month - 1, date.day, Number(match[1]), Number(match[2]))).toISOString();
-}
-
-type FlightLocationInterval = {
-  departure: { hours: number; minutes: number };
-  arrival: { hours: number; minutes: number };
-};
-
-function parseFlightLocationInterval(location?: string): FlightLocationInterval | null {
-  const match = (location || "").match(/\((\d{2})(\d{2})Z-(\d{2})(\d{2})Z\)/);
-  if (!match) return null;
-  return {
-    departure: { hours: Number(match[1]), minutes: Number(match[2]) },
-    arrival: { hours: Number(match[3]), minutes: Number(match[4]) },
-  };
-}
-
-// Anchors the (HHMMZ-HHMMZ) LOCATION interval to real UTC instants inside [periodStart, periodEnd].
-function resolveFlightTimesFromLocation(
-  interval: FlightLocationInterval,
-  periodStart: string,
-  periodEnd: string,
-) {
-  const periodStartMs = new Date(periodStart).getTime();
-  const periodEndMs = new Date(periodEnd || periodStart).getTime();
-  const anchor = new Date(periodStartMs);
-  const anchorYear = anchor.getUTCFullYear();
-  const anchorMonth = anchor.getUTCMonth();
-  const anchorDay = anchor.getUTCDate();
-
-  const buildCandidate = (dayOffset: number, time: { hours: number; minutes: number }) =>
-    Date.UTC(anchorYear, anchorMonth, anchorDay + dayOffset, time.hours, time.minutes);
-
-  const toleranceMs = 60_000;
-  let departureMs: number | null = null;
-  for (let offset = -1; offset <= 2; offset += 1) {
-    const candidate = buildCandidate(offset, interval.departure);
-    if (candidate >= periodStartMs - toleranceMs && candidate <= periodEndMs + toleranceMs) {
-      departureMs = candidate;
-      break;
-    }
-  }
-  if (departureMs === null) departureMs = buildCandidate(0, interval.departure);
-
-  const departureDate = new Date(departureMs);
-  let arrivalMs: number | null = null;
-  for (let offset = 0; offset <= 2; offset += 1) {
-    const candidate = Date.UTC(
-      departureDate.getUTCFullYear(),
-      departureDate.getUTCMonth(),
-      departureDate.getUTCDate() + offset,
-      interval.arrival.hours,
-      interval.arrival.minutes,
-    );
-    if (candidate >= departureMs) {
-      arrivalMs = candidate;
-      break;
-    }
-  }
-  if (arrivalMs === null) arrivalMs = departureMs;
-
-  return {
-    startsAt: new Date(departureMs).toISOString(),
-    endsAt: new Date(arrivalMs).toISOString(),
-  };
-}
-
-function classifySwiftairEvent(summary: string) {
-  const token = normalizeToken(summary);
-  const activity = swiftairCodesByIdent.get(token);
-  if (activity) {
-    return {
-      label: activity.slab,
-      desc: activity.explanation,
-      type: getActivityType(token),
-      flightNumber: "",
-      situated: false,
-    };
-  }
-
-  const flightMatch = summary.match(/^\s*(\S+)\s+([A-Z]{3})-([A-Z]{3})\b/i);
-  if (flightMatch) {
-    const flightNumber = normalizeFlightNumber(flightMatch[1]);
-    if (!/[A-Z]/i.test(flightNumber) || !/\d/.test(flightNumber)) {
-      return { label: token || "ACT", desc: "", type: "duty" as const, flightNumber: "", situated: false };
-    }
-    const origin = flightMatch[2].toUpperCase();
-    const destination = flightMatch[3].toUpperCase();
-    return {
-      label: `${origin}-${destination}`,
-      desc: `${airportCityByIata.get(origin) || origin} - ${airportCityByIata.get(destination) || destination}`,
-      type: "duty" as const,
-      flightNumber,
-      situated: !flightNumber.startsWith("WT") && !flightNumber.startsWith("QY"),
-    };
-  }
-
-  return { label: token || "ACT", desc: "", type: "duty" as const, flightNumber: "", situated: false };
-}
-
-function parseSwiftairCalendar(text: string) {
-  return parseVEvents(text).flatMap((properties): CalendarEvent[] => {
-    const start = parseIcsDateTime(properties.DTSTART);
-    const end = parseIcsDateTime(properties.DTEND);
-    if (!start?.instant) return [];
-
-    const summary = properties.SUMMARY?.value.trim() || "";
-    const description = properties.DESCRIPTION?.value || "";
-    const classified = classifySwiftairEvent(summary);
-
-    let flightTimes: { startsAt: string; endsAt: string } | null = null;
-    if (!start.isAllDay && classified.flightNumber) {
-      const interval = parseFlightLocationInterval(properties.LOCATION?.value);
-      if (interval) {
-        flightTimes = resolveFlightTimesFromLocation(
-          interval,
-          start.instant,
-          end?.instant || start.instant,
-        );
+  const airportCityByIata = new Map<string, string>();
+  parseCsvRows(airports)
+    .slice(1)
+    .forEach(([iata, city]) => {
+      const normalizedIata = (iata || "").trim().toUpperCase();
+      const normalizedCity = (city || "").trim();
+      if (normalizedIata && normalizedCity) {
+        airportCityByIata.set(normalizedIata, normalizedCity);
       }
-    }
+    });
+  const swiftairCodesByIdent = new Map<string, { slab: string; explanation: string }>();
+  parseCsvRows(swiftairCodes)
+    .slice(1)
+    .forEach(([ident, slab, explanation]) => {
+      const code = (ident || "").trim().toUpperCase();
+      if (code) swiftairCodesByIdent.set(code, { slab: slab || code, explanation: explanation || "" });
+    });
 
-    return [{
-      uid: properties.UID?.value || "",
-      day: start.date.day,
-      month: start.date.month,
-      year: start.date.year,
-      startsAt: start.isAllDay ? null : flightTimes?.startsAt || start.instant,
-      endsAt: start.isAllDay ? null : flightTimes?.endsAt || end?.instant || null,
-      firmaAt: start.isAllDay ? null : parseReportingTime(description, getDateInUtc(start.instant)),
-      ...classified,
-    }];
-  });
+  return {
+    swiftairCodesByIdent,
+    airlineIataByIcao,
+    getAirportCity: (iata: string) => airportCityByIata.get(String(iata || "").trim().toUpperCase()) || "",
+    getDateInTimeZone: (timeZone: string, instant: string) => getDateInUtc(instant),
+    zonedDateTimeToUtc,
+  };
+}
+
+async function getParser() {
+  if (!parser) {
+    parser = createSwiftairParser(await loadStaticData());
+  }
+  return parser;
+}
+
+async function parseSwiftairCalendar(text: string) {
+  return (await getParser()).importSwiftairSchedule(text);
 }
 
 function eventTimestamp(event: Pick<CalendarEvent, "startsAt" | "year" | "month" | "day">) {

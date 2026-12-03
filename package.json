@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:edge-parser": "node scripts/build-edge-parser.mjs",
+    "typecheck:parser": "tsc --noEmit --allowJs --checkJs --strict --target es2022 --module esnext --moduleResolution bundler --skipLibCheck src/importers/swiftairParser.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
@@ -29,6 +31,7 @@
     "pg": "^8.23.1",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.16",
+    "typescript": "^5.7.2",
     "vite": "^6.0.5",
     "vitest": "^5.1.2"
   }

@@ -21,6 +21,8 @@ jobs:
       # Los fixtures .ics se importan con `?raw` (convención de Vite), así que
       # el test del importador corre con el config de Vitest normal, sin
       # necesidad de levantar la app.
+      - run: npm run typecheck:parser
+
       - run: npm test
 
       - run: npm run build
