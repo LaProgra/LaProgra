@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 
 const raiz = new URL("../../../", import.meta.url);
 const fuente = readFileSync(new URL("src/importers/swiftairParser.js", raiz), "utf8");
-const copia = readFileSync(new URL("supabase/functions/swiftair-sync/swiftairParser.ts", raiz), "utf8");
+const copia = readFileSync(new URL("supabase/functions/swiftair-sync/swiftairParser.js", raiz), "utf8");
+const puente = readFileSync(new URL("supabase/functions/swiftair-sync/swiftairParser.ts", raiz), "utf8");
 
 describe("copia del parser para la Edge Function", () => {
   it("está al día con la fuente única", () => {
@@ -24,6 +25,14 @@ describe("copia del parser para la Edge Function", () => {
   it("la copia avisa de que es generada", () => {
     expect(copia.startsWith("// GENERADO")).toBe(true);
     expect(copia).toContain("npm run build:edge-parser");
+    expect(puente.startsWith("// GENERADO")).toBe(true);
+  });
+
+  it("el puente .ts solo reexporta, no duplica implementación", () => {
+    // Deno necesita un módulo ES; el puente es lo que importa index.ts.
+    expect(puente).toContain('from "./swiftairParser.js"');
+    expect(puente).not.toContain("function importSwiftairSchedule");
+    expect(puente.length).toBeLessThan(3000);
   });
 
   it("la Edge Function ya no contiene su propia copia del parser", () => {

@@ -370,7 +370,10 @@ async function syncCalendar(userId: string, rawUrl: string, saveSource: boolean)
 
   const { text, normalizedUrl } = await downloadCalendar(rawUrl);
   const now = new Date();
-  const recentEvents = filterRecentEvents(parseSwiftairCalendar(text), now);
+  // parseSwiftairCalendar es async (los CSV se leen con Deno.readTextFile):
+  // sin el await, filterRecentEvents recibe una Promise y revienta con
+  // "events.filter is not a function".
+  const recentEvents = filterRecentEvents(await parseSwiftairCalendar(text), now);
   if (!recentEvents.length) throw new Error("No se han encontrado actividades posteriores al primer día del mes anterior.");
 
   if (saveSource) {
