@@ -78,7 +78,7 @@ export default function App() {
         includeManualEventsInPdf:
           profileRow.include_manual_events_in_pdf !== false,
         publicCalendarEnabled: profileRow.public_calendar_enabled === true,
-        publicCalendarPinHash: profileRow.public_calendar_pin_hash || "",
+        hasPublicCalendarPin: profileRow.hasPublicCalendarPin === true,
         showRestDayEvents: profileRow.show_rest_day_events === true,
       });
       setShowRestDayEvents(profileRow.show_rest_day_events === true);

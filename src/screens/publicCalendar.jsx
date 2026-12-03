@@ -1,15 +1,16 @@
 import { useState } from "react";
 import { CalendarView } from "./app/calendarView";
-import { hashPublicPin } from "../lib/scheduleService";
 import { getAirportTimeZone } from "../importers";
 
+// El PIN viaja en claro (TLS) y lo valida la base de datos. Antes se mandaba
+// el SHA-256 del PIN: quien lo viera en la red entraba sin conocerlo.
 async function verifyCalendar(username, pin) {
   const response = await fetch(
     `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/public-calendar`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, pinHash: await hashPublicPin(pin) }),
+      body: JSON.stringify({ username, pin }),
     },
   );
   const body = await response.json().catch(() => ({}));
@@ -26,7 +27,7 @@ export function PublicCalendar({ username }) {
   const [showSlabTimes, setShowSlabTimes] = useState(false);
   const submit = async (event) => {
     event.preventDefault();
-    if (pin.length !== 4) return setError("Introduce un PIN de 4 dígitos.");
+    if (pin.length !== 8) return setError("Introduce un PIN de 8 dígitos.");
     setLoading(true);
     setError("");
     try {
@@ -51,7 +52,7 @@ export function PublicCalendar({ username }) {
           <input
             autoFocus
             inputMode="numeric"
-            maxLength={4}
+            maxLength={8}
             value={pin}
             onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))}
             className="mt-5 min-h-12 w-full rounded-[12px] border border-black/10 px-3 text-center text-xl tracking-[.4em] outline-none focus:border-blue-500"
