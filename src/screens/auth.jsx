@@ -20,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { getAirportCity, importSchedule } from "../importers";
+import { readScheduleFile } from "../lib/scheduleFile";
 import { Button, Input, LaPrograMark } from "../components/shared";
 import { supabase } from "../lib/supabaseClient";
 import {
@@ -927,7 +928,9 @@ export function Onboarding({
     if (!file) return;
     setFileState("loading");
     setImportError("");
-    Promise.resolve(importConfig.method === "pdf" ? file : file.text())
+    Promise.resolve(
+      importConfig.method === "pdf" ? file : readScheduleFile(file),
+    )
       .then((input) => {
         return completeImport(input);
       })
