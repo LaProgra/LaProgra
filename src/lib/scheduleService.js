@@ -51,7 +51,6 @@ export async function saveProfile(userId, profile) {
     display_time_zone: profile.displayTimeZone || "base",
     include_manual_events_in_pdf: profile.includeManualEventsInPdf !== false,
     public_calendar_enabled: profile.publicCalendarEnabled === true,
-    public_calendar_pin_hash: profile.publicCalendarPinHash || null,
     show_rest_day_events: profile.showRestDayEvents === true,
   });
   if (error) {
@@ -60,20 +59,39 @@ export async function saveProfile(userId, profile) {
   }
 }
 
-export async function hashPublicPin(pin) {
-  const data = new TextEncoder().encode(String(pin));
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+// El PIN no se hashea aquí: viaja en claro por TLS y lo valida la base de
+// datos. Si el navegador mandara un hash, quien lo interceptara entraría sin
+// conocer el PIN, que es justo lo que pasaba antes.
+export async function setPublicCalendarPin(pin) {
+  const { error } = await supabase.rpc("set_public_calendar_pin", {
+    new_pin: String(pin ?? ""),
+  });
+  if (error) throw new Error("No se ha podido guardar el PIN.");
 }
 
+export async function clearPublicCalendarPin() {
+  const { error } = await supabase.rpc("clear_public_calendar_pin");
+  if (error) throw new Error("No se ha podido quitar el PIN.");
+}
+
+// El hash y la sal del PIN no salen del servidor: el cliente solo necesita
+// saber si hay PIN puesto, y eso lo da `has_public_calendar_pin` (columna
+// generada, ver la migración). Pedir el hash para reducirlo a un booleano aquí
+// seguiría mandándolo por la red.
 export async function loadProfile(userId) {
   const { data, error } = await supabase
     .from("profiles")
-    .select("*")
+    .select(
+      "id, airline, base, base_city, username, display_time_zone, " +
+        "include_manual_events_in_pdf, public_calendar_enabled, " +
+        "show_rest_day_events, has_public_calendar_pin",
+    )
     .eq("id", userId)
     .maybeSingle();
   if (error) throw error;
-  return data;
+  if (!data) return data;
+  const { has_public_calendar_pin, ...profile } = data;
+  return { ...profile, hasPublicCalendarPin: has_public_calendar_pin === true };
 }
 
 export async function searchProfiles(query) {

@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { getAirportCity } from "../../importers";
 import { Button, Input } from "../../components/shared";
-import { hashPublicPin, saveProfile } from "../../lib/scheduleService";
+import { saveProfile, setPublicCalendarPin } from "../../lib/scheduleService";
 import { ScheduleSettings } from "./scheduleSettings";
 import { TimeZoneSelector } from "./appNav";
 
@@ -271,38 +271,35 @@ export function SettingsView({
               </span>
             </button>
           </label>
-          {profile.publicCalendarEnabled && !profile.publicCalendarPinHash && (
+          {profile.publicCalendarEnabled && !profile.hasPublicCalendarPin && (
             <p className="text-sm text-slate-500">
-              Crea un PIN de acceso a tu calendario público
+              Crea un PIN de 8 dígitos para tu calendario público. Los PIN de 4
+              dígitos han dejado de valer: son 10.000 combinaciones y se
+              adivinaban en segundos.
             </p>
           )}
           {profile.publicCalendarEnabled &&
-            (!profile.publicCalendarPinHash || editingPublicPin) && (
+            (!profile.hasPublicCalendarPin || editingPublicPin) && (
               <div className="flex gap-2">
                 <input
                   inputMode="numeric"
-                  maxLength={4}
+                  autoComplete="new-password"
+                  maxLength={8}
                   value={publicPin}
                   onChange={(event) =>
                     setPublicPin(event.target.value.replace(/\D/g, ""))
                   }
                   placeholder={
-                    profile.publicCalendarPinHash
-                      ? "Cambiar PIN"
-                      : "PIN de 4 dígitos"
+                    profile.hasPublicCalendarPin ? "Cambiar PIN" : "PIN de 8 dígitos"
                   }
                   className="min-h-11 flex-1 rounded-[12px] border border-black/10 bg-transparent px-3 dark:border-white/10"
                 />
                 <Button
-                  disabled={publicPin.length !== 4}
+                  disabled={publicPin.length !== 8}
                   onClick={async () => {
                     try {
-                      const next = {
-                        ...profile,
-                        publicCalendarPinHash: await hashPublicPin(publicPin),
-                        publicCalendarEnabled: true,
-                      };
-                      await saveProfile(userId, next);
+                      await setPublicCalendarPin(publicPin);
+                      const next = { ...profile, hasPublicCalendarPin: true };
                       setProfile(next);
                       setPublicPin("");
                       setEditingPublicPin(false);
@@ -317,18 +314,18 @@ export function SettingsView({
               </div>
             )}
           {profile.publicCalendarEnabled &&
-            profile.publicCalendarPinHash &&
+            profile.hasPublicCalendarPin &&
             !editingPublicPin && (
               <Button variant="ghost" onClick={() => setEditingPublicPin(true)}>
                 Cambiar PIN
               </Button>
             )}
-          {profile.publicCalendarEnabled && profile.publicCalendarPinHash && (
+          {profile.publicCalendarEnabled && profile.hasPublicCalendarPin && (
             <p className="text-sm text-slate-500">
               Comparte el calendario mediante este enlace.
             </p>
           )}
-          {profile.publicCalendarEnabled && profile.publicCalendarPinHash && (
+          {profile.publicCalendarEnabled && profile.hasPublicCalendarPin && (
             <a
               href={`${window.location.origin}/user/${profile.username}`}
               target="_blank"
