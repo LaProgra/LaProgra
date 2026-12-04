@@ -1,0 +1,115 @@
+import { JSDOM } from "jsdom";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+// Regresión: al volver de «días libres» el resumen se montaba en bucle. Si se
+// abre el componente y no se asienta, la app se queda congelada sin ningún
+// error en consola (era un bucle asíncrono de renders, no una excepción).
+//
+// El origen estaba en calculateSummary(): devuelve un Map nuevo en cada
+// llamada, así que el useMemo de destinationList nunca memorizaba, el efecto
+// que carga las coordenadas corría en cada render y guardaba un array nuevo,
+// que a su vez provocaba otro render.
+
+const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+  url: "https://app.test/",
+});
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+try {
+  Object.defineProperty(globalThis, "navigator", {
+    value: dom.window.navigator,
+    configurable: true,
+  });
+} catch {
+  // En algunas versiones de Node `navigator` es de solo lectura.
+}
+globalThis.HTMLElement = dom.window.HTMLElement;
+globalThis.Element = dom.window.Element;
+globalThis.Node = dom.window.Node;
+globalThis.getComputedStyle = dom.window.getComputedStyle;
+globalThis.requestAnimationFrame = (callback) => setTimeout(callback, 0);
+globalThis.cancelAnimationFrame = () => {};
+
+const schedule = {
+  1: [
+    {
+      day: 1,
+      month: 9,
+      year: 2026,
+      type: "duty",
+      label: "MAD-LHR",
+      flightNumber: "IB3160",
+      startsAt: "2026-09-01T06:00:00Z",
+      endsAt: "2026-09-01T08:00:00Z",
+    },
+  ],
+  2: [
+    {
+      day: 2,
+      month: 9,
+      year: 2026,
+      type: "duty",
+      label: "MAD-BCN",
+      flightNumber: "IB3161",
+      startsAt: "2026-09-02T06:00:00Z",
+      endsAt: "2026-09-02T08:00:00Z",
+    },
+  ],
+};
+
+describe("SummaryView", () => {
+  let act;
+  let React;
+  let createRoot;
+  let contenedor;
+  let root;
+
+  beforeEach(async () => {
+    // Los módulos se cargan aquí: las coordenadas de los aeropuertos se
+    // guardan en una variable de módulo, así que hay que empezar en limpio.
+    ({ act } = await import("react"));
+    React = await import("react");
+    ({ createRoot } = await import("react-dom/client"));
+    contenedor = document.createElement("div");
+    document.body.appendChild(contenedor);
+    root = createRoot(contenedor);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    contenedor.remove();
+  });
+
+  it("se asienta en unos pocos renders y pinta el mapa", async () => {
+    const { SummaryView } = await import("../summaryView.jsx");
+    let renders = 0;
+
+    function Contador(props) {
+      renders += 1;
+      return React.createElement(SummaryView, props);
+    }
+
+    await act(async () => {
+      root.render(
+        React.createElement(Contador, {
+          schedule,
+          schedulePeriod: { month: 9, year: 2026 },
+          timeZone: "Europe/Madrid",
+          profile: { base: "MAD" },
+          restCodes: new Set(),
+          onOpenFreeDays: () => {},
+          onPeriodChange: () => {},
+          onBack: () => {},
+        }),
+      );
+    });
+    // Margen para que se resuelvan las coordenadas del CSV.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+
+    // Con el bucle, esto superaba los 200 renders en medio segundo.
+    expect(renders).toBeLessThan(10);
+    expect(contenedor.querySelector(".leaflet-container")).not.toBeNull();
+  }, 15000);
+});

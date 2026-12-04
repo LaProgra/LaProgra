@@ -39,7 +39,33 @@ function periodLabel(period) {
     .replace(" de ", " ");
 }
 
-function calculateSummary(schedule, period, timeZone, baseIata, restCodes = new Set()) {
+// Un único Set vacío en todo el módulo: si se crea uno nuevo en la firma del
+// componente, cambia de identidad en cada render e invalida los useMemo.
+const EMPTY_REST_CODES = new Set();
+
+// Compara los destinos ya pintados con los recién calculados, para no guardar
+// un array equivalente y encadenar renders sin motivo.
+function iguales(anteriores, siguientes) {
+  if (anteriores.length !== siguientes.length) return false;
+  return anteriores.every((anterior, indice) => {
+    const siguiente = siguientes[indice];
+    return (
+      anterior.iata === siguiente.iata &&
+      anterior.count === siguiente.count &&
+      anterior.city === siguiente.city &&
+      anterior.latitude === siguiente.latitude &&
+      anterior.longitude === siguiente.longitude
+    );
+  });
+}
+
+function calculateSummary(
+  schedule,
+  period,
+  timeZone,
+  baseIata,
+  restCodes = EMPTY_REST_CODES,
+) {
   const allEvents = Object.values(schedule || {}).flat();
   const events = allEvents.filter((event) => {
     const date = getEventDisplayDate(event, timeZone);
@@ -277,16 +303,23 @@ export function SummaryView({
   profile,
   onPeriodChange,
   onBack,
-  restCodes = new Set(),
+  restCodes = EMPTY_REST_CODES,
   onOpenFreeDays,
 }) {
   const period = schedulePeriod || getDateInTimeZone(timeZone);
-  const summary = calculateSummary(
-    schedule.events || schedule,
-    period,
-    timeZone,
-    profile?.base,
-    restCodes,
+  // Memoizado: calculateSummary devuelve un Map nuevo en cada llamada, así que
+  // sin esto todas las dependencias derivadas cambian de identidad en cada
+  // render y el efecto de coordenadas se dispara sin parar.
+  const summary = useMemo(
+    () =>
+      calculateSummary(
+        schedule.events || schedule,
+        period,
+        timeZone,
+        profile?.base,
+        restCodes,
+      ),
+    [schedule, period, timeZone, profile?.base, restCodes],
   );
   const average = summary.timed.length
     ? summary.totalHours / summary.timed.length
@@ -326,12 +359,15 @@ export function SummaryView({
     )
       .then((destinations) => {
         if (cancelled) return;
-        setMappedDestinations(
-          destinations.filter(
-            (destination) =>
-              Number.isFinite(destination.latitude) &&
-              Number.isFinite(destination.longitude),
-          ),
+        const conCoordenadas = destinations.filter(
+          (destination) =>
+            Number.isFinite(destination.latitude) &&
+            Number.isFinite(destination.longitude),
+        );
+        // Solo se actualiza si de verdad cambia algo: guardar un array nuevo
+        // con los mismos datos provoca un render (y con él, otro efecto).
+        setMappedDestinations((anteriores) =>
+          iguales(anteriores, conCoordenadas) ? anteriores : conCoordenadas,
         );
       })
       .catch((error) => console.error("No se pudieron cargar las coordenadas", error));

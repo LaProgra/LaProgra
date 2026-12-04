@@ -95,11 +95,13 @@ function DayCell({ info, onOpen }) {
   );
 }
 
+const EMPTY_REST_CODES = new Set();
+
 export function FreeDaysView({
   schedule,
   schedulePeriod,
   timeZone,
-  restCodes = new Set(),
+  restCodes = EMPTY_REST_CODES,
   onToggleRestCode,
   onBack,
   onPeriodChange,
