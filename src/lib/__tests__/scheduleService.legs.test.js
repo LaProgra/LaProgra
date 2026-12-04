@@ -209,3 +209,84 @@ describe("schedule_event_legs", () => {
     expect(llamadasA("schedule_events")[0].select).toContain("schedule_event_legs");
   });
 });
+
+// El bug que llegó a producción: `scheduleRows` metía `legs` en la fila que se
+// manda a `schedule_events`, y esa columna no existe (las piernas viven en
+// `schedule_event_legs`). PostgREST rechazaba el insert entero con PGRST204,
+// así que importar un PDF no guardaba nada. Estos tests miran justo el payload
+// que los anteriores no miraban.
+describe("el insert de schedule_events no lleva columnas inventadas", () => {
+  // Columnas que existen de verdad (ver supabase/schema.sql).
+  const COLUMNAS = new Set([
+    "id", "user_id", "day", "month", "year", "label", "description", "starts_at",
+    "ends_at", "type", "flight_number", "situated", "firma_at", "source",
+    "visibility", "created_at",
+  ]);
+
+  const columnasDe = (payload) =>
+    [...new Set((Array.isArray(payload) ? payload : [payload]).flatMap(Object.keys))];
+
+  it("un import con vuelos no manda legs a schedule_events", async () => {
+    responses.schedule_events = { data: [{ id: "vuelo" }], error: null };
+
+    await saveScheduleEvents("usuario-1", {
+      2: [{
+        month: 12, year: 2026, label: "MAD-BCN", type: "duty", flightNumber: "VY1",
+        startsAt: "2026-12-02T08:00:00.000Z", endsAt: "2026-12-02T09:00:00.000Z",
+        legs: [{
+          sequence: 1, originIata: "MAD", destinationIata: "BCN",
+          departureAt: "2026-12-02T08:00:00.000Z", arrivalAt: "2026-12-02T09:00:00.000Z",
+        }],
+      }],
+    });
+
+    const insert = llamadasA("schedule_events").find((call) => call.operation === "insert");
+    expect(columnasDe(insert.payload).filter((column) => !COLUMNAS.has(column))).toEqual([]);
+    expect(insert.payload[0]).not.toHaveProperty("legs");
+  });
+
+  it("tampoco en el alta manual ni en la importación adicional", async () => {
+    const evento = {
+      month: 12, year: 2026, label: "MAD-PMI", type: "duty", flightNumber: "VY9",
+      startsAt: "2026-12-05T08:00:00.000Z", endsAt: "2026-12-05T09:00:00.000Z",
+      legs: [{
+        sequence: 1, originIata: "MAD", destinationIata: "PMI",
+        departureAt: "2026-12-05T08:00:00.000Z", arrivalAt: "2026-12-05T09:00:00.000Z",
+      }],
+    };
+
+    responses.schedule_events = { data: [{ id: "nuevo" }], error: null };
+    await saveAdditionalScheduleEvents("usuario-1", { 5: [evento] });
+
+    const inserts = llamadasA("schedule_events").filter((call) => call.operation === "insert");
+    expect(inserts).toHaveLength(1);
+    expect(columnasDe(inserts[0].payload).filter((column) => !COLUMNAS.has(column))).toEqual([]);
+  });
+
+  it("empareja las piernas por evento aunque la base devuelva otro orden", async () => {
+    // La base puede contestar en cualquier orden. Aquí el vuelo llega primero.
+    responses.schedule_events = {
+      data: [
+        { id: "vuelo", day: 2, month: 12, year: 2026, label: "MAD-BCN" },
+        { id: "libre", day: 1, month: 12, year: 2026, label: "L" },
+      ],
+      error: null,
+    };
+
+    await saveScheduleEvents("usuario-1", {
+      1: [{ month: 12, year: 2026, label: "L", type: "rest", legs: [] }],
+      2: [{
+        month: 12, year: 2026, label: "MAD-BCN", type: "duty", flightNumber: "VY1",
+        startsAt: "2026-12-02T08:00:00.000Z", endsAt: "2026-12-02T09:00:00.000Z",
+        legs: [{
+          sequence: 1, originIata: "MAD", destinationIata: "BCN",
+          departureAt: "2026-12-02T08:00:00.000Z", arrivalAt: "2026-12-02T09:00:00.000Z",
+        }],
+      }],
+    });
+
+    const piernas = llamadasA("schedule_event_legs")[0].payload;
+    expect(piernas).toHaveLength(1);
+    expect(piernas[0]).toMatchObject({ schedule_event_id: "vuelo", origin_iata: "MAD" });
+  });
+});
