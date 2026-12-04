@@ -1,6 +1,7 @@
 import { supabase } from "./supabaseClient";
 import { getAirportCity } from "./airports";
 import { isProgrammedActivity } from "./scheduleAnalysis";
+import { flightSegments } from "./flightSegments";
 import { getDateInTimeZone, zonedDateTimeToUtc } from "./timeZone";
 
 // Las tres categorías de coincidencia. La clave coincide con `locationType`.
@@ -450,25 +451,7 @@ function eventDateKeys(event, timeZone) {
   return keys;
 }
 
-function flightSegments(event) {
-  const legs = [...(event.legs || [])].sort((a, b) => a.sequence - b.sequence);
-  if (legs.length) return legs.filter((leg) => leg.departureAt && leg.arrivalAt).map((leg) => ({
-    originIata: leg.originIata,
-    destinationIata: leg.destinationIata,
-    flightNumber: leg.flightNumber || event.flightNumber || "",
-    departureAt: leg.departureAt ? new Date(leg.departureAt).getTime() : null,
-    arrivalAt: leg.arrivalAt ? new Date(leg.arrivalAt).getTime() : null,
-  }));
-  const match = String(event.label || "").toUpperCase().replace(/\s/g, "").match(/^([A-Z]{3})-([A-Z]{3})$/);
-  if (!match || !event.startsAt || !event.endsAt || !event.flightNumber) return [];
-  return [{
-    originIata: match[1],
-    destinationIata: match[2],
-    flightNumber: event.flightNumber,
-    departureAt: new Date(event.startsAt).getTime(),
-    arrivalAt: new Date(event.endsAt).getTime(),
-  }];
-}
+
 
 function legacyGroupFriendMatches(matches) {
   const groups = new Map();
