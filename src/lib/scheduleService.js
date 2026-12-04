@@ -599,7 +599,7 @@ function subtractKnownLocations(presences) {
 }
 
 export async function saveScheduleEvents(userId, eventsByDay) {
-  const rows = scheduleRows(userId, eventsByDay);
+  const { rows, events } = scheduleRows(userId, eventsByDay);
   // sustituye la programación anterior del usuario
   const { error: deleteError } = await supabase
     .from("schedule_events")
@@ -610,13 +610,13 @@ export async function saveScheduleEvents(userId, eventsByDay) {
   const { data: inserted, error } = await supabase
     .from("schedule_events")
     .insert(rows)
-    .select("id");
+    .select("id, day, month, year, label");
   if (error) throw error;
-  await insertEventLegs(inserted, rows);
+  await insertEventLegs(inserted, events);
 }
 
 export async function saveAdditionalScheduleEvents(userId, eventsByDay) {
-  const rows = scheduleRows(userId, eventsByDay);
+  const { rows, events } = scheduleRows(userId, eventsByDay);
   const periods = [
     ...new Map(
       rows.map(({ month, year }) => [`${year}-${month}`, { month, year }]),
@@ -638,9 +638,9 @@ export async function saveAdditionalScheduleEvents(userId, eventsByDay) {
   const { data: inserted, error } = await supabase
     .from("schedule_events")
     .insert(rows)
-    .select("id");
+    .select("id, day, month, year, label");
   if (error) throw error;
-  await insertEventLegs(inserted, rows);
+  await insertEventLegs(inserted, events);
 }
 
 export async function deleteScheduleMonth(userId, month, year) {
@@ -726,14 +726,15 @@ export async function syncSwiftairSchedule(webcalUrl) {
 }
 
 export async function saveManualEvent(userId, event) {
-  const row = scheduleRows(userId, { [event.day]: [event] })[0];
+  const { rows, events } = scheduleRows(userId, { [event.day]: [event] });
+  const [row] = rows;
   const { data, error } = await supabase
     .from("schedule_events")
     .insert({ ...row, source: "manual", visibility: event.visibility || "private" })
     .select("*")
     .single();
   if (error) throw error;
-  await insertEventLegs([{ id: data.id }], [row]);
+  await insertEventLegs([{ id: data.id }], events);
   return {
     ...event,
     day: data.day,
@@ -753,8 +754,16 @@ export async function deleteAccount() {
   if (!data?.success) throw new Error("No se ha podido eliminar la cuenta.");
 }
 
+// Las piernas no viajan en la fila: `schedule_events` no tiene columna `legs`
+// (viven en `schedule_event_legs`). Mandarla en el insert hace que PostgREST
+// rechace la petición entera con PGRST204 y no se guarde nada. Por eso las
+// filas y los eventos se devuelven por separado: las filas van a la base y los
+// eventos (que sí traen `legs`) se usan para escribir las piernas.
 function scheduleRows(userId, eventsByDay) {
-  return Object.entries(eventsByDay).flatMap(([day, dayEvents]) =>
+  const events = Object.entries(eventsByDay).flatMap(([day, dayEvents]) =>
+    dayEvents.map((event) => ({ ...event, day: Number(day) })),
+  );
+  const rows = Object.entries(eventsByDay).flatMap(([day, dayEvents]) =>
     dayEvents.map((event) => ({
       user_id: userId,
       day: Number(day),
@@ -770,26 +779,38 @@ function scheduleRows(userId, eventsByDay) {
       firma_at: event.firmaAt || null,
       source: event.source || "imported",
       visibility: event.visibility || "private",
-      // Las piernas no son una columna: se escriben aparte en
-      // schedule_event_legs emparejando este array con las filas insertadas.
-      legs: Array.isArray(event.legs) ? event.legs : [],
     })),
   );
+  return { rows, events };
 }
 
 // schedule_event_legs guarda los tramos de vuelo de cada evento. Es lo que usa
 // la comparación entre amigos (load_friend_schedule) para saber en qué avión
 // está cada uno, en lugar de partir el label "MAD-BCN".
-async function insertEventLegs(insertedRows, rows) {
+async function insertEventLegs(insertedRows, events) {
+  // PostgREST no promete devolver las filas en el orden en que se insertaron,
+  // así que se emparejan por lo que identifica al evento (día, mes, año y
+  // etiqueta) en lugar de por posición: si el orden cambiara, una pierna
+  // acabaría colgada de otro vuelo y la comparación entre amigos mostraría
+  // rutas que no son.
+  const clave = (item) => `${item?.day}|${item?.month}|${item?.year}|${item?.label}`;
+  const pendientes = new Map();
+  (events || []).forEach((event) => {
+    const k = clave(event);
+    if (!pendientes.has(k)) pendientes.set(k, []);
+    pendientes.get(k).push(event);
+  });
+
   const legs = [];
   (insertedRows || []).forEach((inserted, index) => {
-    const row = rows[index];
-    (row?.legs || []).forEach((leg, legIndex) => {
+    const cola = pendientes.get(clave(inserted));
+    const event = cola?.length ? cola.shift() : events[index];
+    (event?.legs || []).forEach((leg, legIndex) => {
       if (!leg?.originIata || !leg?.destinationIata) return;
       legs.push({
         schedule_event_id: inserted.id,
         sequence: leg.sequence ?? legIndex + 1,
-        flight_number: leg.flightNumber || row.flight_number || null,
+        flight_number: leg.flightNumber || event.flightNumber || null,
         origin_iata: leg.originIata,
         destination_iata: leg.destinationIata,
         departure_at: leg.departureAt || null,
