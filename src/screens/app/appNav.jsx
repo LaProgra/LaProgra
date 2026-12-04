@@ -1,24 +1,38 @@
-import { useState } from "react";
-import { BarChart3, CalendarDays, Clock3, Download, Menu, Plus, Settings, Users, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { BarChart3, CalendarDays, Clock3, Download, Globe2, Menu, Plus, Settings, Users, X } from "lucide-react";
 import { AlertDot, ProfileMenuMark } from "../../components/shared";
+import { describeTimeZone, describeTimeZonePreference } from "../../lib/displayTime";
 
 export function TimeZoneSelector({
   timeZonePreference = "base",
   baseIata,
+  baseTimeZone,
+  displayTimeZone,
   onTimeZoneChange,
-  onLogout,
 }) {
   const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const isCustom = !["base", "UTC"].includes(timeZonePreference);
-  const selectedMode = isCustom ? "custom" : timeZonePreference;
-  const timeZones =
-    typeof Intl.supportedValuesOf === "function"
-      ? Intl.supportedValuesOf("timeZone")
-      : [browserTimeZone];
-  const customTimeZone = isCustom ? timeZonePreference : browserTimeZone;
-  const availableTimeZones = timeZones.includes(customTimeZone)
+  const esModoFijo = ["base", "UTC", "local"].includes(timeZonePreference);
+  const esOtro = !esModoFijo;
+  const actual = describeTimeZonePreference(timeZonePreference, {
+    baseIata,
+    baseTimeZone,
+    displayTimeZone,
+  });
+
+  // La lista se pide una sola vez, no en cada render: son cientos de zonas y
+  // reconstruirla en cada cambio de pantalla se nota.
+  const timeZones = useMemo(
+    () =>
+      typeof Intl.supportedValuesOf === "function"
+        ? Intl.supportedValuesOf("timeZone")
+        : [browserTimeZone],
+    [browserTimeZone],
+  );
+  const otraZona = esOtro ? timeZonePreference : browserTimeZone;
+  const zonasDisponibles = timeZones.includes(otraZona)
     ? timeZones
-    : [customTimeZone, ...timeZones];
+    : [otraZona, ...timeZones];
+
   const updateTimeZone = (timeZone) => {
     Promise.resolve(onTimeZoneChange?.(timeZone)).catch((error) => {
       console.error("No se pudo guardar el uso horario", error);
@@ -27,36 +41,54 @@ export function TimeZoneSelector({
 
   return (
     <div className="mt-auto rounded-[16px] bg-slate-50 p-3 dark:bg-white/[.04]">
-      <label className="block text-xs font-semibold" htmlFor="time-zone-mode">
+      <label
+        className="flex items-center gap-1.5 text-xs font-semibold"
+        htmlFor="time-zone-mode"
+      >
+        <Globe2 size={13} className="text-slate-400" />
         Uso horario
       </label>
       <select
         id="time-zone-mode"
-        value={selectedMode}
+        value={esOtro ? "otro" : timeZonePreference}
         onChange={(event) => {
-          const nextMode = event.target.value;
-          updateTimeZone(nextMode === "custom" ? browserTimeZone : nextMode);
+          const siguiente = event.target.value;
+          updateTimeZone(siguiente === "otro" ? browserTimeZone : siguiente);
         }}
         className="mt-1 w-full bg-transparent text-xs text-slate-500 outline-none dark:text-slate-400"
       >
-        <option value="base">{baseIata || "Base"}</option>
+        <option value="base">
+          Base{baseIata ? ` (${baseIata})` : ""}
+        </option>
+        <option value="local">Local</option>
         <option value="UTC">UTC</option>
-        <option value="custom">Otro…</option>
+        <option value="otro">Otro…</option>
       </select>
-      {isCustom && (
+      {esOtro && (
         <select
-          value={customTimeZone}
+          value={otraZona}
           onChange={(event) => updateTimeZone(event.target.value)}
           className="mt-2 w-full rounded-[8px] bg-white px-2 py-1.5 text-xs text-slate-600 outline-none dark:bg-white/[.08] dark:text-slate-300"
           aria-label="Elegir otro uso horario"
         >
-          {availableTimeZones.map((timeZone) => (
+          {zonasDisponibles.map((timeZone) => (
             <option key={timeZone} value={timeZone}>
-              {timeZone}
+              {describeTimeZone(timeZone)}
             </option>
           ))}
         </select>
       )}
+      {/* Qué se está viendo, en una línea. Sin esto, "Local" no dice en qué
+          zona está cada hora, y con "Otro" no se sabe cuál se eligió. */}
+      <p
+        className="mt-1.5 flex items-start gap-1 text-[11px] leading-tight text-slate-500 dark:text-slate-400"
+        aria-live="polite"
+      >
+        <span className="font-semibold text-slate-700 dark:text-slate-200">
+          {actual.title}
+        </span>
+      </p>
+      <p className="text-[11px] leading-tight text-slate-400">{actual.detail}</p>
     </div>
   );
 }
@@ -67,6 +99,8 @@ export function AppNav({
   desktop = false,
   timeZonePreference,
   baseIata,
+  baseTimeZone,
+  displayTimeZone,
   onTimeZoneChange,
   onLogout,
   syncFailure = null,
@@ -114,7 +148,13 @@ export function AppNav({
                 <button type="button" onClick={() => runCalendarAction("download")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Download size={19} />PDF</button>
                 <button type="button" onClick={() => runCalendarAction("toggle-times")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Clock3 size={19} />Horarios</button>
               </div>
-              <TimeZoneSelector timeZonePreference={timeZonePreference} baseIata={baseIata} onTimeZoneChange={onTimeZoneChange} />
+              <TimeZoneSelector
+                timeZonePreference={timeZonePreference}
+                baseIata={baseIata}
+                baseTimeZone={baseTimeZone}
+                displayTimeZone={displayTimeZone}
+                onTimeZoneChange={onTimeZoneChange}
+              />
             </>
           )}
         </div>
@@ -144,7 +184,13 @@ export function AppNav({
             )}
           </div>
           {(active === "calendar" || active === "compare") && (
-            <TimeZoneSelector timeZonePreference={timeZonePreference} baseIata={baseIata} onTimeZoneChange={onTimeZoneChange} />
+            <TimeZoneSelector
+                timeZonePreference={timeZonePreference}
+                baseIata={baseIata}
+                baseTimeZone={baseTimeZone}
+                displayTimeZone={displayTimeZone}
+                onTimeZoneChange={onTimeZoneChange}
+              />
           )}
         </section>
       </>}
