@@ -358,6 +358,8 @@ export default function App() {
             desktop
             timeZonePreference={profile.displayTimeZone}
             baseIata={profile.base}
+            baseTimeZone={baseTimeZone}
+            displayTimeZone={displayTimeZone}
             onTimeZoneChange={updateDisplayTimeZone}
             onLogout={logout}
             syncFailure={syncFailure}
@@ -371,6 +373,7 @@ export default function App() {
                 showSlabTimes={showSlabTimes}
                 showRestDayEvents={showRestDayEvents}
                 timeZone={displayTimeZone}
+                timeZonePreference={profile.displayTimeZone}
                 includeManualEventsInPdf={
                   profile.includeManualEventsInPdf !== false
                 }
@@ -462,6 +465,8 @@ export default function App() {
             setActive={setActive}
             timeZonePreference={profile.displayTimeZone}
             baseIata={profile.base}
+            baseTimeZone={baseTimeZone}
+            displayTimeZone={displayTimeZone}
             onTimeZoneChange={updateDisplayTimeZone}
           />
         </div>

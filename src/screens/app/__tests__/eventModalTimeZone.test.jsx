@@ -1,0 +1,164 @@
+import { JSDOM } from "jsdom";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+// El modal del evento es donde el usuario pidió que se viera el uso horario:
+// sin eso, "18:05" no dice si son las de casa o las del aeropuerto.
+
+const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+  url: "https://app.test/",
+});
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+try {
+  Object.defineProperty(globalThis, "navigator", {
+    value: dom.window.navigator,
+    configurable: true,
+  });
+} catch {
+  // Solo lectura en algunas versiones de Node.
+}
+globalThis.HTMLElement = dom.window.HTMLElement;
+globalThis.Element = dom.window.Element;
+globalThis.Node = dom.window.Node;
+globalThis.SVGElement = dom.window.SVGElement;
+globalThis.MutationObserver = dom.window.MutationObserver;
+globalThis.ResizeObserver = dom.window.ResizeObserver || class { observe() {} unobserve() {} disconnect() {} };
+globalThis.IntersectionObserver = dom.window.IntersectionObserver || class { observe() {} unobserve() {} disconnect() {} };
+globalThis.getComputedStyle = dom.window.getComputedStyle;
+globalThis.requestAnimationFrame = (callback) => setTimeout(callback, 0);
+globalThis.cancelAnimationFrame = () => {};
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const { CalendarView } = await import("../calendarView.jsx");
+const { getDateInTimeZone } = await import("../../../lib/timeZone");
+
+// Un vuelo BCN-LGW: en Madrid sale a las 17:05 y en Londres llega a las
+// 18:20, que en hora de Madrid son las 19:20. Es el caso que distingue
+// "base" de "local".
+const PERIODO = getDateInTimeZone("Europe/Madrid");
+const vuelo = {
+  day: 3,
+  month: PERIODO.month,
+  year: PERIODO.year,
+  label: "BCN-LGW",
+  desc: "Barcelona - London",
+  flightNumber: "7620",
+  startsAt: `${PERIODO.year}-${String(PERIODO.month).padStart(2, "0")}-03T16:05:00.000Z`,
+  endsAt: `${PERIODO.year}-${String(PERIODO.month).padStart(2, "0")}-03T18:20:00.000Z`,
+  type: "duty",
+  legs: [
+    {
+      sequence: 1,
+      originIata: "BCN",
+      destinationIata: "LGW",
+      departureAt: `${PERIODO.year}-${String(PERIODO.month).padStart(2, "0")}-03T16:05:00.000Z`,
+      arrivalAt: `${PERIODO.year}-${String(PERIODO.month).padStart(2, "0")}-03T18:20:00.000Z`,
+    },
+  ],
+};
+
+describe("el modal del evento dice en qué zona se ven las horas", () => {
+  let act;
+  let React;
+  let createRoot;
+  let contenedor;
+  let root;
+
+  beforeEach(async () => {
+    ({ act } = await import("react"));
+    React = await import("react");
+    ({ createRoot } = await import("react-dom/client"));
+    contenedor = document.createElement("div");
+    document.body.appendChild(contenedor);
+    root = createRoot(contenedor);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    contenedor.remove();
+  });
+
+  async function abrirVuelo(preferencia, evento = vuelo) {
+    const schedule = { [evento.day]: [evento] };
+    await act(async () => {
+      root.render(
+        React.createElement(CalendarView, {
+          theme: "light",
+          profile: { base: "BCN", displayTimeZone: preferencia },
+          timeZonePreference: preferencia,
+          schedule: { events: schedule, period: PERIODO },
+          showSlabTimes: true,
+          showRestDayEvents: false,
+          // En la app, App.jsx ya resuelve la preferencia a una zona concreta
+          // (getDisplayTimeZone). El test lo imita: UTC -> "UTC".
+          timeZone: preferencia === "UTC" ? "UTC" : "Europe/Madrid",
+          onToggleSlabTimes: () => {},
+          onOpenSettings: () => {},
+          onOpenSummary: () => {},
+          onPeriodChange: () => {},
+          onLogout: () => {},
+          onAddManualEvent: async () => {},
+        }),
+      );
+    });
+    // Abrir el evento desde el calendario.
+    const slab = [...contenedor.querySelectorAll("button.slab")].find((button) =>
+      button.textContent.includes(evento.label),
+    );
+    expect(slab, "debe estar el vuelo en el calendario").toBeTruthy();
+    await act(async () => {
+      slab.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    return contenedor.textContent;
+  }
+
+  it("en base, avisa de que las horas son de la base", async () => {
+    const texto = await abrirVuelo("base");
+    expect(texto).toContain("Horas en");
+    expect(texto).toContain("Hora de la base");
+    // Las dos horas en hora de Madrid.
+    expect(texto).toContain("17:05 - 19:20");
+  });
+
+  it("en local, la salida en Madrid y la llegada en Londres", async () => {
+    const texto = await abrirVuelo("local");
+    expect(texto).toContain("Horas en hora local");
+    // La llegada se lee en Londres: 18:20, no 19:20.
+    expect(texto).toContain("17:05 - 18:20");
+    expect(texto).toContain("Madrid");
+    expect(texto).toContain("Londres");
+  });
+
+  it("en UTC, lo dice y da las horas en UTC", async () => {
+    // Se elige un vuelo a mediodía: es el que cae en el mismo día visto en UTC
+    // y en Madrid, y así el calendario lo pinta donde toca.
+    const mediodia = {
+      ...vuelo,
+      label: "BCN-BRU",
+      // 11:24 UTC son las 12:24 en Madrid; 13:26 UTC, las 14:26.
+      startsAt: `${vuelo.startsAt.slice(0, 10)}T11:24:00.000Z`,
+      endsAt: `${vuelo.startsAt.slice(0, 10)}T13:26:00.000Z`,
+      legs: undefined,
+    };
+    const texto = await abrirVuelo("UTC", mediodia);
+    expect(texto).toContain("UTC");
+    expect(texto).toContain("11:24 - 13:26");
+  });
+
+  it("en local, el vuelo que cruza de zona enseña las dos horas en su sitio", async () => {
+    // BCN-LGW: sale a las 17:05 en Madrid y llega a las 18:20 en Londres. En
+    // hora de Madrid esa llegada serían las 19:20, así que si el modo local no
+    // funciona se ve 19:20 y el test lo caza.
+    const texto = await abrirVuelo("local");
+    expect(texto).toContain("17:05 - 18:20");
+    expect(texto).not.toContain("17:05 - 19:20");
+    expect(texto).toContain("Sale de Madrid");
+    expect(texto).toContain("llega a Londres");
+  });
+
+  it("en base, el mismo vuelo usa la hora de la base para las dos", async () => {
+    const texto = await abrirVuelo("base");
+    expect(texto).toContain("17:05 - 19:20");
+    expect(texto).not.toContain("17:05 - 18:20");
+  });
+});

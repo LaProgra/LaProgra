@@ -37,6 +37,12 @@ export function normalizeTimeZone(timeZone) {
 
 export function getDisplayTimeZone(preference, baseTimeZone) {
   if (preference === "UTC") return "UTC";
+  // "local" no es una zona: cada hora se lee en la del aeropuerto que toca y
+  // eso lo resuelve src/lib/displayTime.js. Aquí se devuelve la base como zona
+  // de referencia, que es lo que usan los cálculos que necesitan una sola
+  // (agrupar por día, por ejemplo). Sin este caso explícito, "local" acababa
+  // en normalizeTimeZone y caía a Madrid por accidente.
+  if (preference === "local") return normalizeTimeZone(baseTimeZone || DEFAULT_TIME_ZONE);
   if (preference && preference !== "base") return normalizeTimeZone(preference);
   return normalizeTimeZone(baseTimeZone || DEFAULT_TIME_ZONE);
 }

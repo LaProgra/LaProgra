@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Clock3,
   Download,
+  Globe2,
   Pencil,
   Plus,
   Settings,
@@ -12,6 +13,17 @@ import {
 } from "lucide-react";
 import airlinesCsv from "../../../airlines.csv?raw";
 import { activityStyles } from "../../data/activityStyles";
+import {
+  formatTimeForPreference,
+  describeTimeZone,
+  describeTimeZonePreference,
+  getDayOffsetForPreference,
+  getEventDestinationTimeZone,
+  getEventOriginTimeZone,
+  getZoneForDisplay,
+  isLocalMode,
+} from "../../lib/displayTime";
+import { getAirportTimeZone } from "../../lib/airports";
 import { ProfileMenuMark } from "../../components/shared";
 import {
   getEventDayIndicator,
@@ -69,6 +81,30 @@ function ManualEventModal({ theme, timeZone, onClose, onSave }) {
   </>;
 }
 
+/**
+ * En modo local, de qué sitio es cada hora del evento.
+ *
+ * "18:05 - 19:25" en hora local es ambiguo si el vuelo cruza zonas: el lector
+ * necesita saber que el comienzo es de Madrid y la llegada de Bruselas.
+ *
+ * @param {object} event
+ * @param {string} preference
+ * @param {string} displayTimeZone
+ * @returns {string}
+ */
+function describeSelectedMoments(event, preference, displayTimeZone) {
+  if (!isLocalMode(preference)) return "";
+  const origen = getEventOriginTimeZone(event);
+  const destino = getEventDestinationTimeZone(event);
+  if (!origen || !destino) {
+    return "Algún aeropuerto no está en la tabla: se usa la hora de la base.";
+  }
+  const nombreOrigen = describeTimeZone(origen);
+  const nombreDestino = describeTimeZone(destino);
+  if (nombreOrigen === nombreDestino) return nombreOrigen;
+  return `Sale de ${nombreOrigen} · llega a ${nombreDestino}`;
+}
+
 function parseCsvRows(text) {
   return text
     .trim()
@@ -97,6 +133,7 @@ export function Slab({
   compact = false,
   showTime = false,
   timeZone,
+  timeZonePreference = "base",
 }) {
   // Un tipo desconocido no debe romper el calendario: se pinta como manual.
   const s =
@@ -105,7 +142,22 @@ export function Slab({
   const slabStyle = event.calendarColor
     ? event.calendarColor[theme === "dark" ? "dark" : "light"]
     : theme === "dark" ? s.dark : s.light;
-  const dayIndicator = getEventDayIndicator(event, timeZone);
+  // En modo local cada extremo se lee en su aeropuerto, y el "+1D" tiene que
+  // salir de las fechas en esas zonas, no de la de la vista.
+  const dayIndicator = isLocalMode(timeZonePreference)
+    ? getDayOffsetForPreference(event, timeZonePreference, timeZone)
+    : getEventDayIndicator(event, timeZone);
+  const rango = isLocalMode(timeZonePreference)
+    ? `${
+        event.startsAt
+          ? formatTimeForPreference(event.startsAt, timeZonePreference, timeZone, event, "salida")
+          : ""
+      }${
+        event.endsAt
+          ? ` - ${formatTimeForPreference(event.endsAt, timeZonePreference, timeZone, event, "llegada")}`
+          : ""
+      }`
+    : formatEventTimeRange(event, timeZone);
   const showsTime = !compact || showTime;
   return (
     <button
@@ -117,7 +169,7 @@ export function Slab({
       </div>
       {showsTime && (
         <div className="slab__time mt-0.5 whitespace-nowrap font-medium opacity-75">
-          {formatEventTimeRange(event, timeZone)}
+          {rango}
           {dayIndicator && (
             <sup className="slab__day-indicator ml-0.5 font-bold leading-none">
               {dayIndicator}
@@ -140,6 +192,7 @@ function CalendarDay({
   theme,
   showSlabTimes,
   timeZone,
+  timeZonePreference,
   onSelect,
 }) {
   const day = date?.day;
@@ -166,6 +219,7 @@ function CalendarDay({
                 compact
                 showTime={showSlabTimes}
                 timeZone={timeZone}
+                timeZonePreference={timeZonePreference}
                 onClick={() => onSelect({ ...event, day, month: date.month, year: date.year })}
               />
             ))}
@@ -189,6 +243,7 @@ export function CalendarView({
   showSlabTimes = false,
   showRestDayEvents = false,
   timeZone,
+  timeZonePreference,
   onToggleSlabTimes,
   onOpenSettings,
   onOpenSummary,
@@ -210,6 +265,14 @@ export function CalendarView({
   const hasMountedRef = useRef(false);
 
   const selectedAirlineName = getAirlineNameFromFlightNumber(selected?.flightNumber);
+  // La preferencia llega como prop; el perfil es el respaldo para las pantallas
+  // que monten el calendario sin pasarla (la vista pública, por ejemplo).
+  const preferencia = timeZonePreference || profile?.displayTimeZone || "base";
+  const zoneLabel = describeTimeZonePreference(preferencia, {
+    baseIata: profile?.base,
+    baseTimeZone: getAirportTimeZone(profile?.base),
+    displayTimeZone: timeZone,
+  });
   const scheduleEvents = schedule.events || schedule;
   const today = getDateInTimeZone(timeZone);
   const currentPeriod = { month: today.month, year: today.year };
@@ -373,6 +436,31 @@ export function CalendarView({
   return (
     <div className={`${view === "mes" ? "flex h-[100dvh] flex-col overflow-hidden" : ""} mx-auto max-w-[1500px] px-3 pb-24 pt-3 sm:px-5 lg:px-7 lg:pb-8 lg:pt-5`}>
       <div ref={view === "agenda" ? agendaHeaderRef : undefined} className={`${view === "mes" ? "shrink-0" : ""} ${view === "agenda" ? "sticky top-0 z-20 -mx-3 bg-[#F5F6F8] px-3 pb-2 pt-3 dark:bg-[#090B10] sm:-mx-5 sm:px-5 lg:-mx-7 lg:px-7" : ""}`}>
+        {/* Con Horarios activado, las horas del calendario ya no son todas de
+            la misma zona si se está en modo Local. Antes no había forma de
+            saberlo en pantalla; este aviso lo deja claro y se queda pegado
+            arriba mientras se hace scroll. */}
+        {showSlabTimes && (
+          <div
+            className={`mt-2 flex items-center gap-2 rounded-[12px] border px-3 py-1.5 text-xs ${
+              isLocalMode(preferencia)
+                ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200"
+                : "border-black/[.06] bg-white text-slate-600 dark:border-white/[.08] dark:bg-[#14171A] dark:text-slate-300"
+            }`}
+            role="status"
+          >
+            <Globe2 size={14} className="shrink-0" />
+            <span className="min-w-0 truncate">
+              Horas en{" "}
+              <strong className="font-semibold">
+                {isLocalMode(preferencia)
+                  ? "hora local de cada aeropuerto"
+                  : zoneLabel.title}
+              </strong>
+              {!isLocalMode(preferencia) && ` · ${zoneLabel.detail}`}
+            </span>
+          </div>
+        )}
         <div className="mt-5 flex flex-wrap items-end justify-between gap-3 sm:mt-7">
           <div>
             <div className="flex items-center gap-0">
@@ -453,6 +541,7 @@ export function CalendarView({
                   theme={theme}
                   showSlabTimes={showSlabTimes}
                   timeZone={timeZone}
+                  timeZonePreference={preferencia}
                   onSelect={setSelected}
                 />
               ))}
@@ -496,6 +585,7 @@ export function CalendarView({
                       compact
                       showTime={showSlabTimes}
                       timeZone={timeZone}
+                      timeZonePreference={preferencia}
                       onClick={() => setSelected({ ...event, day })}
                     />
                   )) : <p className="py-1 text-sm text-slate-400">Sin eventos</p>}
@@ -572,13 +662,36 @@ export function CalendarView({
               </button>
             </div>
             <div className="mt-6 space-y-4">
+              {/* De qué zona son las horas que vienen debajo. Sin esto, un
+                  "08:05" no dice si son las de casa o las del aeropuerto. */}
+              <div className="flex items-center gap-2 rounded-[12px] bg-slate-100 px-3 py-2 dark:bg-white/[.07]">
+                <Globe2 size={15} className="shrink-0 text-slate-500" />
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Horas en {zoneLabel.mode === "local" ? "hora local" : zoneLabel.title}
+                  </p>
+                  <p className="truncate text-xs text-slate-600 dark:text-slate-300">
+                    {zoneLabel.detail}
+                  </p>
+                </div>
+              </div>
               <div className="flex items-center gap-3">
                 <Clock3 size={18} className="text-slate-400" />
                 <div>
                   <p className="text-sm font-semibold">
-                    {formatEventTimeRange(selected, timeZone)}
-                    {getEventDayIndicator(selected, timeZone) &&
-                      ` ${getEventDayIndicator(selected, timeZone)}`}
+                    {selected.startsAt
+                      ? `${formatTimeForPreference(selected.startsAt, preferencia, timeZone, selected, "salida")}${
+                          selected.endsAt
+                            ? ` - ${formatTimeForPreference(selected.endsAt, preferencia, timeZone, selected, "llegada")}`
+                            : ""
+                        }`
+                      : "Todo el día"}
+                    {selected.endsAt
+                      ? getDayOffsetForPreference(selected, preferencia, timeZone)
+                      : ""}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {describeSelectedMoments(selected, preferencia, timeZone)}
                   </p>
                 </div>
               </div>
@@ -589,6 +702,13 @@ export function CalendarView({
                     <p className="text-xs text-slate-500">Firma</p>
                     <p className="text-sm font-semibold">
                       {formatFirmaTime(selected, timeZone)}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {selected.firmaAt
+                        ? `En ${describeTimeZone(
+                            getZoneForDisplay(selected, "firma", preferencia, timeZone),
+                          )}`
+                        : ""}
                     </p>
                   </div>
                 </div>
