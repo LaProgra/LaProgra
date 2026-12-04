@@ -28,7 +28,8 @@ import {
   formatEventTime,
 } from "../../lib/timeZone";
 import { getAirportCity, getAirportCoordinates } from "../../lib/airports";
-import { countFreeDays, getEventRoute } from "../../lib/scheduleAnalysis";
+import { countFreeDays } from "../../lib/scheduleAnalysis";
+import { flightSegments, isUsableSegment } from "../../lib/flightSegments";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -55,16 +56,21 @@ function calculateSummary(schedule, period, timeZone, baseIata) {
   const timed = events.filter(
     (event) => event.startsAt && event.endsAt && event.type !== "rest",
   );
-  const flights = events.filter(
-    (event) => event.flightNumber && getEventRoute(event),
-  );
+  // Un "vuelo" es un tramo, no un evento. Es la misma definición que usa la
+  // comparación entre amigos (src/lib/flightSegments.js): si el evento trae
+  // piernas, cada pierna cuenta; si no, se recurre al label "MAD-LHR".
+  // Un evento con dos tramos cuenta como dos vuelos, que es lo correcto.
+  const flights = events
+    .flatMap((event) =>
+      flightSegments(event).map((segment) => ({ ...segment, event })),
+    )
+    .filter(isUsableSegment);
   const routes = new Map();
   const destinations = new Set();
   const destinationCounts = new Map();
   const airports = new Map();
-  flights.forEach((event) => {
-    const route = getEventRoute(event);
-    const [origin, destination] = route.split("-");
+  flights.forEach((flight) => {
+    const { route, originIata: origin, destinationIata: destination } = flight;
     routes.set(route, (routes.get(route) || 0) + 1);
     destinations.add(destination);
     destinationCounts.set(
@@ -87,26 +93,19 @@ function calculateSummary(schedule, period, timeZone, baseIata) {
       (new Date(event.endsAt) - new Date(event.startsAt)) / HOUR,
     ),
   }));
-  const sortedFlights = [...flights]
-    .filter((event) => event.startsAt && event.endsAt)
-    .sort(
-      (left, right) =>
-        new Date(left.startsAt).getTime() - new Date(right.startsAt).getTime(),
-    );
-  const layovers = sortedFlights.slice(0, -1).flatMap((event, index) => {
-    const nextEvent = sortedFlights[index + 1];
-    const currentRoute = getEventRoute(event);
-    const nextRoute = getEventRoute(nextEvent);
-    if (!currentRoute || !nextRoute) return [];
-    const [, airport] = currentRoute.split("-");
-    const [nextOrigin] = nextRoute.split("-");
-    if (!airport || airport !== nextOrigin) return [];
-    const hours =
-      (new Date(nextEvent.startsAt).getTime() -
-        new Date(event.endsAt).getTime()) /
-      HOUR;
+  // Escalas: el destino de un tramo coincide con el origen del siguiente.
+  // Ahora se comparan tramos, no etiquetas: un evento con dos piernas
+  // (MAD-BCN-MAD) también puede producir una escala, y antes se perdía.
+  const sortedFlights = [...flights].sort(
+    (left, right) => left.departureAt - right.departureAt,
+  );
+  const layovers = sortedFlights.slice(0, -1).flatMap((flight, index) => {
+    const nextFlight = sortedFlights[index + 1];
+    const airport = flight.destinationIata;
+    if (!airport || airport !== nextFlight.originIata) return [];
+    const hours = (nextFlight.departureAt - flight.arrivalAt) / HOUR;
     if (hours <= 0 || hours > 24) return [];
-    const date = getDateInTimeZone(timeZone, event.endsAt);
+    const date = getDateInTimeZone(timeZone, new Date(flight.arrivalAt).toISOString());
     return [
       {
         hours,

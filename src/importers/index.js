@@ -6,7 +6,6 @@ import {
 import { importSwiftairSchedule } from "./swiftairScheduleImporter";
 
 export { getAirportCity, getAirportTimeZone };
-window.getAirportCity = getAirportCity;
 
 // Vueling se carga aparte: su importador arrastra pdfjs (~1 MB), y la mayoría
 // de las sesiones no lo usan nunca.
