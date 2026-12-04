@@ -29,6 +29,10 @@ import {
 } from "../../lib/timeZone";
 import { getAirportCity, getAirportCoordinates } from "../../lib/airports";
 import { countFreeDays } from "../../lib/scheduleAnalysis";
+import {
+  countEarlyDepartures,
+  countLateArrivals,
+} from "../../lib/scheduleMetrics";
 import { flightSegments, isUsableSegment } from "../../lib/flightSegments";
 
 const HOUR = 60 * 60 * 1000;
@@ -147,17 +151,13 @@ function calculateSummary(
     (left, right) => right.hours - left.hours,
   )[0];
   const totalHours = durations.reduce((sum, item) => sum + item.hours, 0);
-  const early = events.filter(
-    (event) =>
-      event.startsAt &&
-      getDateInTimeZone(timeZone, event.startsAt) &&
-      Number(formatEventTime(event.startsAt, timeZone).slice(0, 2)) < 8,
-  ).length;
-  const late = events.filter(
-    (event) =>
-      event.endsAt &&
-      Number(formatEventTime(event.endsAt, timeZone).slice(0, 2)) >= 23,
-  ).length;
+  // Solo vuelos y antes de las 08:00. La regla vive en scheduleMetrics, junto
+  // a la de las llegadas tarde.
+  const early = countEarlyDepartures(events, timeZone);
+  // Antes se miraba solo la hora de llegada (>= 23), y un vuelo que aterriza a
+  // las 00:13 quedaba fuera. La regla vive en scheduleMetrics y tiene en cuenta
+  // el día, no solo la hora.
+  const late = countLateArrivals(events, timeZone);
   return {
     events,
     timed,
@@ -455,7 +455,7 @@ export function SummaryView({
               icon={Moon}
               label="Llegadas tarde"
               value={summary.late}
-              detail="Después de 23:00"
+              detail="Después de las 23:00 o de madrugada"
             />
 
             <Metric
