@@ -232,6 +232,8 @@ export default function App() {
       throw error;
     }
   };
+  // Cualquier evento manual (el del calendario y el día marcado como trabajado)
+  // pasa por aquí: se guarda y se añade al estado local sin recargar nada.
   const addManualEvent = async (event) => {
     const saved = await saveManualEvent(session.user.id, event);
     setSchedule((current) => ({
@@ -392,6 +394,7 @@ export default function App() {
                 timeZone={displayTimeZone}
                 restCodes={restCodes}
                 onToggleRestCode={toggleRestCode}
+                onMarkWorked={addManualEvent}
                 onPeriodChange={setSchedulePeriod}
                 onBack={() => setActive("summary")}
               />

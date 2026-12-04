@@ -1,3 +1,6 @@
+import { zonedDateTimeToUtc } from "./timeZone";
+import { WORK_CATEGORIES, getWorkCategory } from "../data/workCategories";
+
 /**
  * Ruta del evento a partir del label ("MAD-LHR"), o null si no la tiene.
  * @param {{ label?: string }} event
@@ -34,11 +37,25 @@ export function getEventRoute(event) {
 //      resumen, y entonces se lee la respuesta guardada.
 
 // Un trabajo "obvio": no hace falta interpretar nada.
-export const DEFINITE_WORK_TYPES = new Set(["training", "reserve", "duty"]);
+// `flight` es el día de vuelo marcado a mano desde la pantalla de días libres;
+// sin él, un vuelo sin `flightNumber` ni ruta no contaría como trabajado.
+export const DEFINITE_WORK_TYPES = new Set([
+  "training",
+  "reserve",
+  "duty",
+  // Categorías que la persona puede poner a mano desde la pantalla de días
+  // libres. Son trabajo por definición: la única razón para marcarlas es que
+  // ese día se trabajó.
+  "flight",
+  "positioning-road",
+  "positioning-air",
+  "simulator",
+  "office",
+]);
 export const REST_TYPE = "rest";
 
 const WORK_WORDS =
-  /\b(?:SIM|SIMULADOR|LPC|OPC|IMAG|IMAGINARIA|CURSO|OFICINA|VUELO|RESERVA|COURSE|OFFICE)\b/;
+  /\b(?:SIM|SIMULADOR|LPC|OPC|IMAG|IMAGINARIA|CURSO|OFICINA|VUELO|RESERVA|COURSE|OFFICE|POSICIONAMIENTO)\b/;
 
 /**
  * ¿Este evento implica trabajo?
@@ -170,4 +187,107 @@ export function ambiguousRestLabels(events, restCodes = new Set()) {
   return [...porEtiqueta.values()]
     .map(({ label, days, sample }) => ({ label, days: days.size, sample }))
     .sort((left, right) => right.days - left.days || left.label.localeCompare(right.label));
+}
+
+// Días que la persona marca como trabajados a mano.
+//
+// El camino contrario al de las etiquetas de descanso: el importador da un día
+// por libre (no había nada programado, o solo descanso) y la persona sabe que
+// trabajó. En vez de guardar una excepción aparte, se crea un evento normal en
+// ese día. Así el día libre, el resumen y el calendario cuadran por
+// construcción: no hay dos fuentes de verdad que puedan discrepar.
+
+// Hora a la que empieza un día señalado a mano si no se dice otra cosa. Se
+// elige una hora de mañana para que el evento caiga claramente en el día local
+// aunque se vea desde otra zona horaria.
+const HORA_POR_DEFECTO = "09:00";
+
+/** Suma días a una fecha sin cruzar zonas horarias de por medio. */
+function sumarDias({ year, month, day }, offset) {
+  const fecha = new Date(Date.UTC(year, month - 1, day + offset));
+  return {
+    year: fecha.getUTCFullYear(),
+    month: fecha.getUTCMonth() + 1,
+    day: fecha.getUTCDate(),
+  };
+}
+
+/**
+ * Construye el evento de un día marcado a mano como trabajado.
+ *
+ * Devuelve el mismo formato que usa `saveManualEvent`, así que el evento se
+ * guarda como cualquier otro y aparece en el calendario.
+ *
+ * @param {object} opciones
+ * @param {{ year: number, month: number, day: number }} opciones.date
+ * @param {string} opciones.categoryType uno de los `type` de WORK_CATEGORIES
+ * @param {string} opciones.timeZone zona en la que se interpreta la hora
+ * @param {string} [opciones.time] hora local de comienzo ("HH:MM")
+ * @param {number|null} [opciones.hours] duración; si no, la de la categoría
+ * @param {string} [opciones.desc] descripción libre (p. ej. el número de vuelo)
+ * @returns {{ label: string, desc: string, startsAt: string, endsAt: string|null, type: string, source: string, visibility: string, day: number, month: number, year: number }}
+ */
+export function manualWorkEvent({
+  date,
+  categoryType,
+  timeZone,
+  time = HORA_POR_DEFECTO,
+  hours,
+  desc = "",
+}) {
+  const category = getWorkCategory(categoryType) || WORK_CATEGORIES[0];
+  const duracion = Number.isFinite(hours) && hours > 0 ? hours : category.hours;
+  const startsAt = zonedDateTimeToUtc(date, time, timeZone);
+
+  let endsAt = null;
+  if (startsAt && duracion) {
+    endsAt = new Date(Date.parse(startsAt) + duracion * 3_600_000).toISOString();
+  } else if (startsAt) {
+    // Sin duración conocida (un vuelo del que solo se sabe que se trabajó) se
+    // deja un evento puntual, no un día entero: el día ya cuenta como trabajado
+    // por el solo hecho de existir.
+    endsAt = startsAt;
+  }
+
+  return {
+    label: category.desc,
+    desc: String(desc || "").trim() || category.desc,
+    startsAt,
+    endsAt,
+    type: category.type,
+    source: "manual",
+    visibility: "private",
+    day: date.day,
+    month: date.month,
+    year: date.year,
+  };
+}
+
+/**
+ * ¿Qué días del mes están libres según la programación?
+ *
+ * Es la lista que necesita la pantalla para ofrecer «marcar como trabajado»
+ * solo donde tiene sentido: en los días que hoy cuentan como libres.
+ *
+ * @param {object[]} events eventos del mes
+ * @param {{ month: number, year: number }} period
+ * @param {(event: object) => number|undefined} dayOf día del mes del evento
+ * @param {Set<string>} [restCodes]
+ * @returns {number[]} días libres, ordenados
+ */
+export function freeDaysOfMonth(events, period, dayOf, restCodes = new Set()) {
+  const total = new Date(period.year, period.month, 0).getDate();
+  const trabajados = new Set();
+
+  (events || []).forEach((event) => {
+    if (!isWorkEvent(event, restCodes)) return;
+    const day = dayOf(event);
+    if (day >= 1 && day <= total) trabajados.add(day);
+  });
+
+  const libres = [];
+  for (let day = 1; day <= total; day += 1) {
+    if (!trabajados.has(day)) libres.push(day);
+  }
+  return libres;
 }

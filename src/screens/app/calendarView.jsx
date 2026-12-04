@@ -98,7 +98,10 @@ export function Slab({
   showTime = false,
   timeZone,
 }) {
-  const s = activityStyles[event.situated ? "situated" : event.type];
+  // Un tipo desconocido no debe romper el calendario: se pinta como manual.
+  const s =
+    activityStyles[event.situated ? "situated" : event.type] ||
+    activityStyles.manual;
   const slabStyle = event.calendarColor
     ? event.calendarColor[theme === "dark" ? "dark" : "light"]
     : theme === "dark" ? s.dark : s.light;
@@ -525,7 +528,7 @@ export function CalendarView({
                 <div className="flex flex-wrap gap-2">
                   {!selected.flightNumber?.includes("TAXI") && (
                     <div
-                      className={`inline-flex rounded-lg px-2 py-1 text-xs font-bold ${theme === "dark" ? activityStyles[selected.type].dark : activityStyles[selected.type].light}`}
+                      className={`inline-flex rounded-lg px-2 py-1 text-xs font-bold ${theme === "dark" ? (activityStyles[selected.type] || activityStyles.manual).dark : (activityStyles[selected.type] || activityStyles.manual).light}`}
                     >
                       {selected.flightNumber || selected.label}
                     </div>
