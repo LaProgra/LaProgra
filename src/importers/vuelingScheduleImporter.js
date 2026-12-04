@@ -1,6 +1,7 @@
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { getAirportCity } from '../lib/airports';
+import { classifyVuelingCode, explainVuelingCode } from './vuelingCodes';
 import { splitDayColumns } from './vuelingColumns';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -628,20 +629,16 @@ function utcInstant(date, time, dayOffset = 0) {
   if (!match) return null;
   return new Date(Date.UTC(date.year, date.month - 1, date.day + dayOffset, Number(match[1]), Number(match[2]))).toISOString();
 }
-// Códigos de actividad que no son vuelo. No son estándar: son el vocabulario
-// que usa Vueling en el calendario, y salieron de revisar un PDF real con su
-// tripulante. Los que se dudaban se preguntaron antes de fijarlos:
-//   SROF  descanso
-//   PAT   permiso de paternidad (descanso), no un "patrón" de reserva
-//   RVAC  vacaciones; VAC vacaciones; VPER permiso personal; ZPER descanso
-// Si aparece uno nuevo, lo conservador es que caiga en 'duty' (día trabajado):
-// es lo que ya hace el final de la función.
+// Códigos de actividad que no son vuelo. La clasificación vive en
+// `vuelingCodes.js`, que lee la tabla de la aerolínea (vlg_codes.csv).
+//
+// Antes se adivinaba por parecido: "¿empieza por OFF? ¿contiene SBY?". Con la
+// tabla delante eso tenía dos problemas. Los códigos de día libre que no se
+// parecían a ninguno (F, F2, EF, S, LOF4, LOF5) contaban como trabajados y
+// robaban días libres del mes; y los de formación se colaban por prefijos que
+// no eran (ART, FOS).
 function classifyOther(code) {
-  const value = code.toUpperCase();
-  if (/^(?:OFF|AOFF|SROF|XSOF|NROF|ZPER|FR|VAC|RVAC|VPER|PAT)/.test(value)) return 'rest';
-  if (/(?:SBY|RES|RVA|IMAG)/.test(value)) return 'reserve';
-  if (/^(?:LM|TRN|SIM|LPC|OPC|REU|VICC|EVAL|SBT)/.test(value)) return 'training';
-  return 'duty';
+  return classifyVuelingCode(code);
 }
 
 export function mergeConsecutiveOtherActivities(activities) {
@@ -715,10 +712,14 @@ function toImportedEvent(activity, date) {
     };
   }
   const hasTimes = Boolean(activity.startTime || activity.endTime);
+  // La etiqueta es el código tal cual (es lo que se reconoce de un vistazo en
+  // el calendario); la explicación de la tabla va en `desc`, igual que hace el
+  // importador de Swiftair, para que un "F" se lea como "Franco".
+  const explanation = explainVuelingCode(activity.code);
   return {
     day: date.day, month: date.month, year: date.year,
     label: (activity.code || 'ACT').slice(0, 8).toUpperCase(),
-    desc: [activity.code, ...activity.details].filter(Boolean).join(' '),
+    desc: [explanation || activity.code, ...activity.details].filter(Boolean).join(' '),
     flightNumber: '', situated: false, firmaAt: null,
     startsAt: activity.startTime ? utcInstant(date, activity.startTime) : null,
     endsAt: activity.endTime ? utcInstant(date, activity.endTime, activity.endDayOffset || 0) : null,
@@ -769,15 +770,33 @@ export function extractCrewScheduleFromPages(pages, nombre = 'calendario.pdf', {
   };
 }
 
-export async function extractCrewSchedule(file) {
-  const extracted = await extractCrewSchedulePdf(file);
+/**
+ * Convierte los días ya leídos del PDF en eventos listos para guardar.
+ *
+ * Está aparte de `extractCrewSchedule` para poder probar la clasificación de
+ * códigos sin un PDF: un test monta los días a mano y comprueba el `type` que
+ * acabaría en la base de datos, que es el dato del que depende el conteo de
+ * días libres.
+ *
+ * @param {Array<{ date: string, activities: object[] }>} days
+ * @returns {Record<number, object[]>}
+ */
+export function eventsFromDays(days) {
   const events = {};
-  for (const day of extracted.days) {
+  for (const day of days || []) {
     const date = parseIsoDate(day.date);
     const activities = mergeConsecutiveOtherActivities(day.activities);
     const imported = activities.map((activity) => toImportedEvent(activity, date));
     if (imported.length) events[date.day] = imported;
   }
-  return { events, period: { month: extracted.month + 1, year: extracted.year } };
+  return events;
+}
+
+export async function extractCrewSchedule(file) {
+  const extracted = await extractCrewSchedulePdf(file);
+  return {
+    events: eventsFromDays(extracted.days),
+    period: { month: extracted.month + 1, year: extracted.year },
+  };
 }
 

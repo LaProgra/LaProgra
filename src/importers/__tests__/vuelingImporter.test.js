@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractCrewScheduleFromPages } from "../vuelingScheduleImporter";
+import { eventsFromDays, extractCrewScheduleFromPages } from "../vuelingScheduleImporter";
 
 // Un calendario inventado con la forma del de verdad, montado como lo entrega
 // pdf.js: una lista de palabras con su posición y su ancho. Ni un dato de aquí
@@ -123,5 +123,80 @@ describe("importador de Vueling con un calendario en columnas", () => {
     expect(out.days).toHaveLength(30);
     expect(out.days[0].activities).toHaveLength(1);
     expect(out.days[1].activities).toHaveLength(4);
+  });
+});
+
+// Caso real que motivó la tabla de códigos (vlg_codes.csv): días libres que se
+// colaban como trabajados porque su código no se parecía a ningún otro.
+//
+// Se comprueba el evento final, que es lo que se guarda y de lo que dependen
+// los días libres, no la actividad intermedia.
+describe("códigos de la tabla de Vueling", () => {
+  const CODIGOS = [
+    "F",
+    "F2",
+    "EF",
+    "S",
+    "LOF4",
+    "NVAC",
+    "M",
+    "RPTD",
+    "SSMM",
+    "D",
+    "ART",
+    "SBY",
+    "3SBY",
+  ];
+
+  const days = CODIGOS.map((code, index) => ({
+    date: `2027-04-${String(index + 1).padStart(2, "0")}`,
+    activities: [{ type: "other", code, details: [] }],
+  }));
+
+  const events = eventsFromDays(days);
+  const evento = (index) => events[index + 1][0];
+
+  it("los días libres que antes contaban como trabajo ahora descansan", () => {
+    // Todos estos caían en 'duty' con las expresiones regulares anteriores.
+    ["F", "F2", "EF", "S", "LOF4", "NVAC"].forEach((code, index) => {
+      expect(evento(index)).toMatchObject({ label: code, type: "rest" });
+    });
+  });
+
+  it("las notas del día no lo convierten en trabajado", () => {
+    expect(evento(6)).toMatchObject({ label: "M", type: "rest" });
+    expect(evento(7)).toMatchObject({ label: "RPTD", type: "rest" });
+  });
+
+  it("servicios mínimos y DHC son trabajo", () => {
+    expect(evento(8)).toMatchObject({ label: "SSMM", type: "duty" });
+    // En Swiftair la D es descanso; en Vueling es deadhead.
+    expect(evento(9)).toMatchObject({ label: "D", type: "duty" });
+  });
+
+  it("la formación y las guardias no se confunden", () => {
+    expect(evento(10)).toMatchObject({ label: "ART", type: "training" });
+    expect(evento(11)).toMatchObject({ label: "SBY", type: "reserve" });
+    expect(evento(12)).toMatchObject({ label: "3SBY", type: "reserve" });
+  });
+});
+
+// La explicación del código viaja en `desc` para que el calendario no muestre
+// solo "F" o "LOF4". Es lo mismo que hace el importador de Swiftair.
+describe("explicación de los códigos", () => {
+  const events = eventsFromDays([
+    { date: "2027-04-01", activities: [{ type: "other", code: "F", details: [] }] },
+    { date: "2027-04-02", activities: [{ type: "other", code: "LOF4", details: [] }] },
+    { date: "2027-04-03", activities: [{ type: "other", code: "ZZZZ", details: [] }] },
+  ]);
+
+  it("escribe el significado del código en la descripción", () => {
+    expect(events[1][0].label).toBe("F");
+    expect(events[1][0].desc).toBe("Franco");
+    expect(events[2][0].desc).toBe("EBT - Module 4. Compensatory day off");
+  });
+
+  it("un código desconocido conserva el suyo", () => {
+    expect(events[3][0].desc).toBe("ZZZZ");
   });
 });
