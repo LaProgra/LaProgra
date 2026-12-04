@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isWorkEvent, isFreeDay, countFreeDays } from "../scheduleAnalysis";
+import { isWorkEvent, isFreeDay, countFreeDays, ambiguousRestLabels } from "../scheduleAnalysis";
 
 // El caso que se quiere evitar: contar como libre un día de imaginaria (que es
 // una reserva, o sea trabajo) porque el usuario no tiene vuelos ese día.
@@ -140,5 +140,53 @@ describe("countFreeDays", () => {
     // El día 1 ya no se cuenta como trabajado porque el evento no es de este
     // mes... pero el filtro real lo hace el llamante; aquí solo se usa el día.
     expect(countFreeDays(schedule, period, dayOf)).toBe(29);
+  });
+});
+
+describe("ambiguousRestLabels", () => {
+  it("propone etiquetas de duty que no son vuelo ni trabajo conocido", () => {
+    const events = [
+      { day: 3, month: 9, year: 2026, type: "duty", label: "ASUNTOS PROPIOS" },
+      { day: 9, month: 9, year: 2026, type: "duty", label: "ASUNTOS PROPIOS" },
+    ];
+    const result = ambiguousRestLabels(events, new Set());
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ label: "ASUNTOS PROPIOS", days: 2 });
+  });
+
+  it("no pregunta por lo que el importador ya marcó como descanso", () => {
+    expect(ambiguousRestLabels([{ day: 1, type: "rest", label: "V" }])).toEqual([]);
+  });
+
+  it("no pregunta por formación ni reserva", () => {
+    const events = [
+      { day: 1, type: "training", label: "CR" },
+      { day: 2, type: "reserve", label: "IM" },
+    ];
+    expect(ambiguousRestLabels(events)).toEqual([]);
+  });
+
+  it("no pregunta por vuelos", () => {
+    const events = [{ day: 1, type: "duty", label: "IB1234 MAD-LHR", flightNumber: "IB1234" }];
+    expect(ambiguousRestLabels(events)).toEqual([]);
+  });
+
+  it("no pregunta por lo que ya contestó el usuario", () => {
+    const events = [{ day: 1, type: "duty", label: "ASUNTOS PROPIOS" }];
+    expect(ambiguousRestLabels(events, new Set(["ASUNTOS PROPIOS"]))).toEqual([]);
+  });
+
+  it("no pregunta por etiquetas que suenan a trabajo", () => {
+    const events = [{ day: 1, type: "duty", label: "OFICINA" }];
+    expect(ambiguousRestLabels(events)).toEqual([]);
+  });
+
+  it("ordena por número de días, de más a menos", () => {
+    const events = [
+      { day: 1, type: "duty", label: "UNO" },
+      { day: 5, type: "duty", label: "OTRO" },
+      { day: 6, type: "duty", label: "OTRO" },
+    ];
+    expect(ambiguousRestLabels(events).map((x) => x.label)).toEqual(["OTRO", "UNO"]);
   });
 });

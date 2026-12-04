@@ -39,7 +39,7 @@ function periodLabel(period) {
     .replace(" de ", " ");
 }
 
-function calculateSummary(schedule, period, timeZone, baseIata) {
+function calculateSummary(schedule, period, timeZone, baseIata, restCodes = new Set()) {
   const allEvents = Object.values(schedule || {}).flat();
   const events = allEvents.filter((event) => {
     const date = getEventDisplayDate(event, timeZone);
@@ -52,6 +52,7 @@ function calculateSummary(schedule, period, timeZone, baseIata) {
     { todos: events },
     period,
     (event) => getEventDisplayDate(event, timeZone)?.day,
+    restCodes,
   );
   const timed = events.filter(
     (event) => event.startsAt && event.endsAt && event.type !== "rest",
@@ -151,16 +152,41 @@ function calculateSummary(schedule, period, timeZone, baseIata) {
   };
 }
 
-function Metric({ icon: Icon, label, value, detail }) {
-  return (
-    <article className="rounded-[18px] border border-black/[.06] bg-white p-4 dark:border-white/[.08] dark:bg-[#14171A]">
+function Metric({ icon: Icon, label, value, detail, onClick, actionLabel }) {
+  const contenido = (
+    <>
       <div className="flex items-center gap-2 text-slate-500">
         <Icon size={17} />
         <span className="text-xs font-semibold">{label}</span>
       </div>
       <p className="mt-3 text-2xl font-semibold tracking-[-0.04em]">{value}</p>
       {detail && <p className="mt-1 text-xs text-slate-500">{detail}</p>}
-    </article>
+      {onClick && actionLabel && (
+        <span className="mt-2 inline-block text-xs font-semibold text-blue-600 dark:text-blue-400">
+          {actionLabel} →
+        </span>
+      )}
+    </>
+  );
+
+  // Sin onClick es una tarjeta informativa; con onClick, un botón. Se mantiene
+  // el mismo aspecto para que la rejilla no cambie.
+  if (!onClick) {
+    return (
+      <article className="rounded-[18px] border border-black/[.06] bg-white p-4 dark:border-white/[.08] dark:bg-[#14171A]">
+        {contenido}
+      </article>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-[18px] border border-black/[.06] bg-white p-4 text-left transition hover:border-blue-300 hover:bg-blue-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/[.08] dark:bg-[#14171A] dark:hover:border-blue-800 dark:hover:bg-blue-950/20"
+    >
+      {contenido}
+    </button>
   );
 }
 
@@ -251,6 +277,8 @@ export function SummaryView({
   profile,
   onPeriodChange,
   onBack,
+  restCodes = new Set(),
+  onOpenFreeDays,
 }) {
   const period = schedulePeriod || getDateInTimeZone(timeZone);
   const summary = calculateSummary(
@@ -258,6 +286,7 @@ export function SummaryView({
     period,
     timeZone,
     profile?.base,
+    restCodes,
   );
   const average = summary.timed.length
     ? summary.totalHours / summary.timed.length
@@ -368,6 +397,8 @@ export function SummaryView({
               label="Días libres"
               value={summary.freeDays}
               detail="Sin vuelos, cursos ni guardias: incluye vacaciones y descansos"
+              onClick={onOpenFreeDays}
+              actionLabel="Ver el detalle día a día"
             />
             <Metric
               icon={Plane}

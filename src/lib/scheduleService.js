@@ -682,6 +682,28 @@ export async function loadSyncFailure(userId) {
   };
 }
 
+// Etiquetas que la persona ha marcado como descanso. Se cargan una vez al
+// abrir la app porque el resumen las necesita para calcular los días libres.
+export async function loadRestCodes() {
+  const { data, error } = await supabase.rpc("load_rest_codes");
+  if (error) throw error;
+  return new Set(Array.isArray(data) ? data : []);
+}
+
+export async function addRestCode(label) {
+  const { error } = await supabase.rpc("add_rest_code", {
+    rest_label: String(label || "").trim().toUpperCase(),
+  });
+  if (error) throw new Error("No se ha podido guardar esa etiqueta.");
+}
+
+export async function removeRestCode(label) {
+  const { error } = await supabase.rpc("remove_rest_code", {
+    rest_label: String(label || "").trim().toUpperCase(),
+  });
+  if (error) throw new Error("No se ha podido quitar esa etiqueta.");
+}
+
 export async function clearSyncFailure(userId) {
   const { error } = await supabase.rpc("clear_swiftair_sync_failure", {
     target_user_id: userId,

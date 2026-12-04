@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ArrowLeft,
+  CalendarHeart,
   Check,
   CircleAlert,
   MapPin,
@@ -34,6 +35,7 @@ export function SettingsView({
   onToggleIncludeManualEventsInPdf,
   onDeleteAccount,
   onBack,
+  onOpenFreeDays,
   syncFailure = null,
   onRetrySync,
 }) {
@@ -399,6 +401,26 @@ export function SettingsView({
             </a>
           )}
           {publicError && <p className="text-sm text-red-600">{publicError}</p>}
+        </div>
+      </section>
+      <h2 className="mb-2 mt-7 px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
+        Días libres
+      </h2>
+      <section className="overflow-hidden rounded-[20px] border border-black/[.06] bg-white dark:border-white/[.07] dark:bg-[#14171A]">
+        <div className="flex items-center gap-4 p-5">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+            <CalendarHeart size={19} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">Cómo se cuentan</p>
+            <p className="text-xs text-slate-500">
+              Revisa qué días cuentan como libres y marca las etiquetas que tu
+              aerolínea usa para el descanso.
+            </p>
+          </div>
+          <Button variant="secondary" onClick={onOpenFreeDays} disabled={!onOpenFreeDays}>
+            Ver
+          </Button>
         </div>
       </section>
       <ScheduleSettings

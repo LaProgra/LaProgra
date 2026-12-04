@@ -129,3 +129,45 @@ export function countFreeDays(schedule, period, dayOf, restCodes = new Set()) {
 
   return daysInMonth - workedDays.size;
 }
+
+/**
+ * Etiquetas de un mes que no sabemos clasificar y que aparecen como trabajo.
+ *
+ * Son las candidatas a preguntar: eventos con `type: "duty"` (el cajón de
+ * sastre del importador) que no son vuelos ni suenan a trabajo conocido.
+ * Si el importador ya dijo "rest" o "training", no hay nada que preguntar.
+ *
+ * Devuelve como mucho una por etiqueta, con el número de días afectados, de
+ * más frecuente a menos: es más útil preguntar por lo que se repite.
+ *
+ * @param {Array<object>} events eventos del mes
+ * @param {Set<string>} [restCodes] las que el usuario ya contestó
+ * @returns {Array<{ label: string, days: number, sample: object }>}
+ */
+export function ambiguousRestLabels(events, restCodes = new Set()) {
+  const porEtiqueta = new Map();
+
+  (events || []).forEach((event) => {
+    const label = String(event?.label || "").trim().toUpperCase();
+    if (!label) return;
+    // Ya contestado, o el importador lo tiene claro.
+    if (restCodes.has(label)) return;
+    if (event.type === REST_TYPE) return;
+    // Un vuelo es trabajo, sin discusión.
+    if (event.flightNumber) return;
+    if (Array.isArray(event.legs) && event.legs.length > 0) return;
+    if (getEventRoute(event)) return;
+    // Reserva y formación también son trabajo y el importador ya las marcó.
+    if (event.type !== "duty") return;
+    // Si suena a trabajo conocido, no molestamos.
+    if (isWorkEvent({ ...event, type: undefined })) return;
+
+    const actual = porEtiqueta.get(label) || { label, days: new Set(), sample: event };
+    actual.days.add(event.day);
+    porEtiqueta.set(label, actual);
+  });
+
+  return [...porEtiqueta.values()]
+    .map(({ label, days, sample }) => ({ label, days: days.size, sample }))
+    .sort((left, right) => right.days - left.days || left.label.localeCompare(right.label));
+}

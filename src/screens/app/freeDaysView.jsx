@@ -1,0 +1,349 @@
+import { useMemo, useState } from "react";
+import { ArrowLeft, Check, CircleAlert, HelpCircle, Pencil, X } from "lucide-react";
+import { getEventDisplayDate } from "../../lib/timeZone";
+import {
+  ambiguousRestLabels,
+  countFreeDays,
+  isWorkEvent,
+} from "../../lib/scheduleAnalysis";
+import { Button } from "../../components/shared";
+
+// Pantalla de "Días libres".
+//
+// Existe porque la definición de libre no la puede adivinar la app: cada
+// aerolínea llama al descanso de una forma. Aquí se ve qué días cuentan y por
+// qué, y se pregunta por las etiquetas que no sabemos clasificar.
+//
+// Dos ideas que sostienen la pantalla:
+//   · Nunca se pregunta por algo que el importador ya resolvió (descanso,
+//     formación, reserva o vuelo). Solo por lo que cayó en `duty` sin ser
+//     reconocible, que es donde de verdad hay duda.
+//   · Contestar es opcional. No contestar deja el día como trabajado, que es
+//     el comportamiento conservador y el que había antes.
+
+const WEEKDAYS = ["L", "M", "X", "J", "V", "S", "D"];
+
+function monthLabel(period) {
+  return new Intl.DateTimeFormat("es-ES", { month: "long", year: "numeric" })
+    .format(new Date(period.year, period.month - 1, 1))
+    .replace(" de ", " ");
+}
+
+/**
+ * Construye la rejilla del mes con el estado de cada día.
+ *
+ * @param {object[]} events eventos del mes
+ * @param {{ month: number, year: number }} period
+ * @param {(event: object) => object} dayOf
+ * @param {Set<string>} restCodes
+ */
+function buildDays(events, period, dayOf, restCodes) {
+  const total = new Date(period.year, period.month, 0).getDate();
+  const porDia = new Map();
+
+  events.forEach((event) => {
+    const { day } = dayOf(event) || {};
+    if (!day) return;
+    if (!porDia.has(day)) porDia.set(day, []);
+    porDia.get(day).push(event);
+  });
+
+  // El primer día de la semana del mes, con lunes = 0.
+  const primerDia = new Date(period.year, period.month - 1, 1).getDay();
+  const hueco = (primerDia + 6) % 7;
+
+  const dias = [];
+  for (let day = 1; day <= total; day += 1) {
+    const delDia = porDia.get(day) || [];
+    const trabajados = delDia.filter((event) => isWorkEvent(event, restCodes));
+    const descansos = delDia.filter((event) => !isWorkEvent(event, restCodes));
+    dias.push({
+      day,
+      free: trabajados.length === 0,
+      worked: trabajados,
+      rest: descansos,
+    });
+  }
+
+  return { hueco, dias };
+}
+
+function DayCell({ info, onOpen }) {
+  const { day, free, rest } = info;
+  // El color cuenta lo que importa: verde si no se trabaja, gris si sí.
+  // Un día con descanso explícito se marca con un punto, para distinguir
+  // "la aerolínea me dio el día" de "no había nada".
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(info)}
+      className={`relative flex aspect-square min-h-11 flex-col items-center justify-center rounded-[12px] border text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+        free
+          ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300"
+          : "border-black/[.06] bg-white text-slate-500 hover:bg-slate-50 dark:border-white/[.07] dark:bg-[#14171A] dark:text-slate-400"
+      }`}
+      aria-label={`Día ${day}: ${free ? "libre" : "trabajado"}`}
+    >
+      {day}
+      {free && rest.length > 0 && (
+        <span
+          aria-hidden="true"
+          className="absolute bottom-1.5 h-1 w-1 rounded-full bg-emerald-500"
+        />
+      )}
+    </button>
+  );
+}
+
+export function FreeDaysView({
+  schedule,
+  schedulePeriod,
+  timeZone,
+  restCodes = new Set(),
+  onToggleRestCode,
+  onBack,
+  onPeriodChange,
+}) {
+  const period = schedulePeriod;
+  const [abierto, setAbierto] = useState(null);
+  const [guardando, setGuardando] = useState("");
+  const [error, setError] = useState("");
+  const [manual, setManual] = useState("");
+
+  const dayOf = (event) => getEventDisplayDate(event, timeZone);
+
+  const events = useMemo(() => {
+    const todos = Object.values(schedule || {}).flat();
+    return todos.filter((event) => {
+      const date = dayOf(event);
+      return date?.month === period.month && date?.year === period.year;
+    });
+    // dayOf depende de timeZone, que es estable en la práctica.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schedule, period.month, period.year, timeZone]);
+
+  const freeDays = countFreeDays({ todos: events }, period, (event) => dayOf(event)?.day, restCodes);
+  const { hueco, dias } = buildDays(events, period, dayOf, restCodes);
+  const pendientes = ambiguousRestLabels(events, restCodes);
+
+  const contestar = async (label, esDescanso) => {
+    setGuardando(label);
+    setError("");
+    try {
+      await onToggleRestCode(label, esDescanso);
+    } catch (toggleError) {
+      setError(toggleError instanceof Error ? toggleError.message : "No se ha podido guardar.");
+    } finally {
+      setGuardando("");
+    }
+  };
+
+  const marcarManual = async () => {
+    const label = manual.trim().toUpperCase();
+    if (!label) return;
+    await contestar(label, true);
+    setManual("");
+  };
+
+  const detalle = abierto && dias.find((info) => info.day === abierto);
+
+  return (
+    <div className="mx-auto max-w-3xl px-5 pb-24 pt-8 lg:px-8 lg:pb-8">
+      <button
+        onClick={onBack}
+        className="mb-6 grid h-10 w-10 place-items-center rounded-full text-slate-600 hover:bg-black/5 dark:text-slate-300 dark:hover:bg-white/[.07]"
+        aria-label="Volver"
+      >
+        <ArrowLeft size={20} />
+      </button>
+
+      <h1 className="text-3xl font-semibold tracking-[-0.04em]">Días libres</h1>
+      <div className="mt-3 flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => onPeriodChange?.({ month: period.month === 1 ? 12 : period.month - 1, year: period.month === 1 ? period.year - 1 : period.year })}
+          className="grid h-9 w-9 place-items-center rounded-full hover:bg-black/5 dark:hover:bg-white/[.07]"
+          aria-label="Mes anterior"
+        >
+          ‹
+        </button>
+        <h2 className="min-w-[170px] text-center text-lg font-semibold capitalize">{monthLabel(period)}</h2>
+        <button
+          type="button"
+          onClick={() => onPeriodChange?.({ month: period.month === 12 ? 1 : period.month + 1, year: period.month === 12 ? period.year + 1 : period.year })}
+          className="grid h-9 w-9 place-items-center rounded-full hover:bg-black/5 dark:hover:bg-white/[.07]"
+          aria-label="Mes siguiente"
+        >
+          ›
+        </button>
+      </div>
+
+      <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
+        <strong className="text-slate-900 dark:text-white">{freeDays}</strong>{" "}
+        {freeDays === 1 ? "día libre" : "días libres"} de {dias.length}. Cuenta los
+        días sin volar, sin cursos y sin guardias; las vacaciones y los descansos
+        también son libres.
+      </p>
+
+      {/* Rejilla del mes */}
+      <section
+        aria-label={`Calendario de ${monthLabel(period)}`}
+        className="mt-6 rounded-[20px] border border-black/[.06] bg-white p-4 dark:border-white/[.07] dark:bg-[#14171A]"
+      >
+        <div className="mb-2 grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          {WEEKDAYS.map((dia) => (
+            <span key={dia}>{dia}</span>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 gap-1.5">
+          {Array.from({ length: hueco }, (_, index) => (
+            <span key={`hueco-${index}`} aria-hidden="true" />
+          ))}
+          {dias.map((info) => (
+            <DayCell key={info.day} info={info} onOpen={setAbierto} />
+          ))}
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+          <span className="flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded-[4px] border border-emerald-200 bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/30" />
+            Libre
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-3 w-3 rounded-[4px] border border-black/[.06] bg-white dark:border-white/[.07] dark:bg-[#14171A]" />
+            Trabajado
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-1 w-1 rounded-full bg-emerald-500" />
+            Con descanso de la aerolínea
+          </span>
+        </div>
+      </section>
+
+      {/* Detalle del día abierto */}
+      {detalle && (
+        <section className="mt-4 rounded-[20px] border border-black/[.06] bg-white p-5 dark:border-white/[.07] dark:bg-[#14171A]">
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="font-semibold">
+              Día {detalle.day} · {detalle.free ? "libre" : "trabajado"}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setAbierto(null)}
+              aria-label="Cerrar detalle"
+              className="grid h-8 w-8 place-items-center rounded-full text-slate-500 hover:bg-black/5 dark:hover:bg-white/[.07]"
+            >
+              <X size={16} />
+            </button>
+          </div>
+          {detalle.worked.length === 0 && detalle.rest.length === 0 && (
+            <p className="mt-2 text-sm text-slate-500">No hay nada programado.</p>
+          )}
+          <ul className="mt-3 space-y-1.5 text-sm">
+            {[...detalle.worked, ...detalle.rest].map((event, index) => (
+              <li key={`${event.label}-${index}`} className="flex items-center gap-2">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${detalle.worked.includes(event) ? "bg-slate-400" : "bg-emerald-500"}`}
+                  aria-hidden="true"
+                />
+                <span className="font-medium">{event.label || "Sin etiqueta"}</span>
+                {event.desc && <span className="text-slate-500">· {event.desc}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Preguntas: solo por lo que no sabemos clasificar */}
+      {pendientes.length > 0 && (
+        <section className="mt-6 rounded-[20px] border border-blue-200 bg-blue-50/60 p-5 dark:border-blue-900/40 dark:bg-blue-950/20">
+          <h2 className="flex items-center gap-2 font-semibold">
+            <HelpCircle size={18} className="text-blue-600 dark:text-blue-400" />
+            ¿Alguna de estas etiquetas es descanso?
+          </h2>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            No las reconocemos como trabajo ni como descanso. Contéstame una vez y
+            se aplicará a todos los meses.
+          </p>
+          <ul className="mt-4 space-y-2">
+            {pendientes.map(({ label, days }) => (
+              <li
+                key={label}
+                className="flex flex-wrap items-center gap-3 rounded-[14px] border border-black/[.06] bg-white px-4 py-3 dark:border-white/[.07] dark:bg-[#14171A]"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{label}</p>
+                  <p className="text-xs text-slate-500">
+                    {days} {days === 1 ? "día" : "días"} este mes
+                  </p>
+                </div>
+                <Button
+                  variant="secondary"
+                  disabled={guardando === label}
+                  onClick={() => contestar(label, true)}
+                >
+                  <Check size={15} /> Es descanso
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Etiquetas ya marcadas + alta manual */}
+      <section className="mt-6 rounded-[20px] border border-black/[.06] bg-white p-5 dark:border-white/[.07] dark:bg-[#14171A]">
+        <h2 className="font-semibold">Tus etiquetas de descanso</h2>
+        <p className="mt-1 text-sm text-slate-500">
+          Estas etiquetas cuentan siempre como día libre, aunque el importador las
+          interpretara como trabajo.
+        </p>
+
+        {restCodes.size === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">Todavía no has marcado ninguna.</p>
+        ) : (
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {[...restCodes].sort().map((label) => (
+              <li key={label}>
+                <button
+                  type="button"
+                  onClick={() => contestar(label, false)}
+                  disabled={guardando === label}
+                  className="flex items-center gap-2 rounded-full border border-black/10 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-white/10 dark:bg-white/[.06] dark:text-slate-200 dark:hover:bg-white/[.1]"
+                  aria-label={`Quitar ${label} de descansos`}
+                >
+                  {label}
+                  <X size={13} className="text-slate-400" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="mt-4 flex gap-2">
+          <input
+            value={manual}
+            onChange={(event) => setManual(event.target.value.toUpperCase())}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                marcarManual();
+              }
+            }}
+            placeholder="Añadir una etiqueta, p. ej. FESTIVO"
+            maxLength={60}
+            className="min-h-11 flex-1 rounded-[12px] border border-black/10 bg-transparent px-3 text-sm dark:border-white/10"
+            aria-label="Etiqueta de descanso"
+          />
+          <Button disabled={!manual.trim() || Boolean(guardando)} onClick={marcarManual}>
+            <Pencil size={15} /> Añadir
+          </Button>
+        </div>
+
+        {error && (
+          <p className="mt-3 flex items-center gap-1.5 text-sm text-red-600 dark:text-red-400">
+            <CircleAlert size={14} /> {error}
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
