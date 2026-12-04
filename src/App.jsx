@@ -19,6 +19,9 @@ import {
   loadScheduleEvents,
   loadSyncFailure,
   clearSyncFailure,
+  loadRestCodes,
+  addRestCode,
+  removeRestCode,
   loadSwiftairCalendarSource,
   deleteScheduleMonth,
   saveAdditionalScheduleEvents,
@@ -29,6 +32,7 @@ import {
 } from "./lib/scheduleService";
 import { getDisplayTimeZone } from "./lib/timeZone";
 import { PublicCalendar } from "./screens/publicCalendar";
+import { FreeDaysView } from "./screens/app/freeDaysView";
 
 export default function App() {
   const publicUsername =
@@ -64,6 +68,10 @@ export default function App() {
   // Último fallo de la sincronización automática (la del cron, sin nadie
   // mirando). Si existe, la app lo señala en el logo y en Ajustes.
   const [syncFailure, setSyncFailure] = useState(null);
+  // Etiquetas que el usuario ha marcado como descanso (ver freeDaysView).
+  // Se cargan con la app porque el resumen las necesita para contar los días
+  // libres del mismo modo que la pantalla de detalle.
+  const [restCodes, setRestCodes] = useState(() => new Set());
 
   const hydrate = async (userId) => {
     const requestId = ++hydrationRequest.current;
@@ -91,7 +99,12 @@ export default function App() {
       const { events } = await loadScheduleEvents(userId);
       if (requestId !== hydrationRequest.current) return;
       setSchedule(events);
-      // Un fallo del aviso no puede impedir abrir la app.
+      // Ninguna de las dos cosas puede impedir abrir la app.
+      loadRestCodes()
+        .then((codes) => {
+          if (requestId === hydrationRequest.current) setRestCodes(codes);
+        })
+        .catch((error) => console.error("No se pudieron cargar las etiquetas de descanso", error));
       loadSyncFailure(userId)
         .then((failure) => {
           if (requestId === hydrationRequest.current) setSyncFailure(failure);
@@ -245,6 +258,23 @@ export default function App() {
     setSchedule(events);
     return result;
   };
+  // Marca o desmarca una etiqueta como descanso y actualiza el estado local
+  // sin recargar: el cálculo de días libres se recalcula solo.
+  const toggleRestCode = async (label, esDescanso) => {
+    const normalized = String(label || "").trim().toUpperCase();
+    if (!normalized) return;
+    // Si falla se deja escapar el error: la pantalla lo enseña y el estado
+    // local no cambia, así que lo que se ve siempre coincide con lo guardado.
+    if (esDescanso) await addRestCode(normalized);
+    else await removeRestCode(normalized);
+    setRestCodes((current) => {
+      const next = new Set(current);
+      if (esDescanso) next.add(normalized);
+      else next.delete(normalized);
+      return next;
+    });
+  };
+
   const deleteSchedule = async ({ month, year }) => {
     if (session?.user?.id) {
       await deleteScheduleMonth(session.user.id, month, year);
@@ -355,11 +385,24 @@ export default function App() {
             {active === "compare" && (
               <CompareView userId={session?.user?.id} profile={profile} schedule={schedule} schedulePeriod={schedulePeriod} onPeriodChange={setSchedulePeriod} onBack={() => setActive("calendar")} theme={theme} timeZone={displayTimeZone} />
             )}{" "}
+            {active === "freeDays" && (
+              <FreeDaysView
+                schedule={schedule}
+                schedulePeriod={schedulePeriod}
+                timeZone={displayTimeZone}
+                restCodes={restCodes}
+                onToggleRestCode={toggleRestCode}
+                onPeriodChange={setSchedulePeriod}
+                onBack={() => setActive("summary")}
+              />
+            )}{" "}
             {active === "summary" && (
               <Suspense fallback={<div className="p-8 text-sm text-slate-500">Cargando resumen…</div>}>
                 <SummaryView
                   schedule={schedule}
                   profile={profile}
+                  restCodes={restCodes}
+                  onOpenFreeDays={() => setActive("freeDays")}
                   schedulePeriod={schedulePeriod}
                   onPeriodChange={setSchedulePeriod}
                   onBack={() => setActive("calendar")}
@@ -400,6 +443,7 @@ export default function App() {
                 onDeleteAccount={deleteAccount}
                 onLogout={logout}
                 syncFailure={syncFailure}
+                onOpenFreeDays={() => setActive("freeDays")}
                 onRetrySync={async () => {
                   // Reintenta con el enlace guardado y, si va bien, la propia
                   // syncSchedule limpia el aviso.
