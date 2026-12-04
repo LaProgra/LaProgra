@@ -1,10 +1,11 @@
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { getAirportCity } from '../lib/airports';
+import { splitDayColumns } from './vuelingColumns';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
-const VERSION = '6.0-flight-other';
+const VERSION = '7.0-columnas-y-prefijos';
 const MONTHS = [
   'Jan',
   'Feb',
@@ -19,11 +20,14 @@ const MONTHS = [
   'Nov',
   'Dec',
 ];
-const TIME = /^[SA]?(\d{2}):(\d{2})$/;
+// Un prefijo de una letra delante de la hora: S (scheduled), A (actual),
+// E (estimated)… El formato no documenta la lista y va cambiando; no merece
+// la pena mantenerla. Cualquier letra suelta vale y se descarta.
+const TIME = /^[A-Z]?(\d{2}):(\d{2})$/;
 const SIMULATOR_TIME = /^[BD](\d{2}:\d{2})$/;
 const FLIGHT = /^\d{3,4}$/;
 const AIRPORT = /^\*?[A-Z]{3,4}$/;
-const AIRCRAFT = /^\(([^)]+)\)$/;
+const AIRCRAFT = /^\((\d{2}[A-Z])(?:PS)?\)$/;
 const clean = (s) => s.replace(/\s+/g, ' ').trim();
 const iso = (y, m, d) =>
   `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -32,9 +36,15 @@ const minutes = (s) => {
   return m ? +m[1] * 60 + +m[2] : null;
 };
 
-const stripTimePrefix = (v) => v.replace(/^[SABD]/, '');
+const stripTimePrefix = (v) => v.replace(/^[A-Z](?=\d{2}:)/, '');
 const timeKind = (v) =>
-  v.startsWith('S') ? 'scheduled' : v.startsWith('A') ? 'actual' : 'plain';
+  v.startsWith('S')
+    ? 'scheduled'
+    : v.startsWith('A')
+      ? 'actual'
+      : v.startsWith('E')
+        ? 'estimated'
+        : 'plain';
 function mergeSemanticTokens(tokens) {
   const out = [];
   for (let i = 0; i < tokens.length; i++) {
@@ -303,9 +313,15 @@ function parseFlight(tokens, allowPartial = false) {
   if (TIME.test(tokens[i] || '')) rawArrival = tokens[i++];
   let aircraft = null;
   if (AIRCRAFT.test(tokens[i] || ''))
+    // El PDF pega el equipamiento al tipo («(32APS)»): se conserva solo el
+    // tipo («32A»), que es lo que espera el resto de la app.
     aircraft = tokens[i++].match(AIRCRAFT)[1];
+  // Con allowPartial (lectura en columnas) se acepta la llegada sin destino,
+  // porque el calendario no lo repite abajo, y se ignoran las palabras
+  // sobrantes: los totales de Block/Duty del pie de página caen dentro de la
+  // última columna y, sin esto, se pierde el último vuelo del día.
   if (!allowPartial && (!rawDestination || !rawArrival)) return null;
-  if (i !== tokens.length) return null;
+  if (!allowPartial && i !== tokens.length) return null;
   const departureTime = stripTimePrefix(rawDeparture),
     arrivalTime = stripTimePrefix(rawArrival),
     dep = minutes(departureTime),
@@ -439,6 +455,132 @@ function mergeCrossDayContinuations(days) {
     d.unknown = [];
   }
 }
+/**
+ * Convierte el bloque de renglones de una actividad en una actividad.
+ *
+ * Los renglones ya vienen limpios del lector de columnas («7100», «12:40»,
+ * «A13:24», «BCN», «BRU», «E15:26», «(32A PS)»), así que basta con:
+ *
+ *   · unir el avión partido en dos («(32A» + «PS)»);
+ *   · separar las palabras del renglón del avión, que viene sin espacios
+ *     entre ellas;
+ *   · pasarle al parser de vuelos la lista plana de palabras.
+ *
+ * El vuelo se reconoce porque el primer renglón es el número de vuelo. La
+ * hora de llegada puede venir sin destino detrás: el calendario en columnas
+ * no repite el destino al pie de la actividad, solo la hora.
+ */
+function parseActivity(actividad) {
+  const tokens = [...actividad.tokens];
+  // El número de vuelo y su llegada son lo que distingue un vuelo de un
+  // código de actividad (SROF, RVAC, PAT…).
+  if (FLIGHT.test(tokens[0] ?? '')) {
+    return parseFlight(tokens, true);
+  }
+  return parseOther(tokens);
+}
+
+/**
+ * Interpreta los días de una página.
+ *
+ * Primero se intenta leer la columna como lista de actividades, que es como
+ * viene el calendario de verdad (una columna por día, actividades apiladas).
+ * Eso no necesita dibujar nada: si el PDF trae cajas dibujadas, sus palabras
+ * caen igualmente en la columna y el resultado es el mismo.
+ *
+ * Si una columna no da nada con ese método, se cae al de siempre: buscar
+ * recuadros dibujados. Ese método sigue siendo el único que entiende los
+ * PDFs con rejilla, en los que las actividades de un mismo día se reparten en
+ * cajas que no están simplemente apiladas.
+ */
+function leerDiasDeColumnas(items, meta, pageWidth) {
+  const cols = columns(items, meta.month, pageWidth);
+  const headerY = Math.min(...cols.map((c) => c.y));
+  return cols.map((col) => {
+    const tokens = items
+      .filter((v) => center(v).x >= col.left && center(v).x < col.right && v.y < headerY - 2)
+      .map((v) => ({ text: v.text, x: v.x, y: v.y }));
+    const actividades = splitDayColumns(tokens).map((actividad) => ({
+      box: null,
+      activities: [parseActivity(actividad)].filter(Boolean),
+      unknown: [],
+      rawLines: actividad.lines,
+      continuation: 'none',
+      continuesNextDay: false,
+    }));
+    return {
+      date: iso(meta.year, meta.month, col.day),
+      extractionMode: 'columns',
+      events: actividades.filter((e) => e.activities.length),
+      activities: actividades.flatMap((e) => e.activities),
+      unknown: [],
+    };
+  });
+}
+
+async function leerDiasDePagina(page, items, meta, numeroPagina, diagnostics) {
+  const viewport = page.getViewport({ scale: 1 });
+  const cols = columns(items, meta.month, viewport.width),
+    headerY = Math.min(...cols.map((c) => c.y));
+  const days = [];
+  let total = 0;
+
+  // El método de columnas vale si encuentra alguna actividad. Si no, se cae al
+  // de siempre: buscar recuadros dibujados.
+  const columnas = leerDiasDeColumnas(items, meta, viewport.width);
+  const usarColumnas = columnas.some((dia) => dia.activities.length);
+
+  let boxes = [];
+  if (!usarColumnas) {
+    try {
+      boxes = await detectBoxes(page, cols, headerY);
+    } catch (e) {
+      diagnostics.push(`Página ${numeroPagina}: ${String(e)}`);
+    }
+  }
+  total += boxes.length;
+  const assigned = assign(items, boxes);
+
+  if (usarColumnas) {
+    days.push(...columnas);
+    diagnostics.push(`Página ${numeroPagina}: ${columnas.length} columnas leídas como lista.`);
+    return { days, total };
+  }
+
+  for (const col of cols) {
+    const dayBoxes = boxes
+      .filter((b) => {
+        const x = (b.left + b.right) / 2;
+        return x >= col.left && x < col.right;
+      })
+      .sort((a, b) => b.top - a.top);
+    let mode = 'rectangles',
+      events = dayBoxes
+        .map((b) => parseEvent(assigned.get(b.id) ?? [], b))
+        .filter((e) => e.activities.length || e.unknown.length);
+    // Page-wide fallback only. Never reread one empty day if boxes exist elsewhere.
+    if (!boxes.length) {
+      mode = 'page-fallback';
+      const fallback = items.filter((v) => {
+        const p = center(v);
+        return p.x >= col.left && p.x < col.right && p.y < headerY - 2;
+      });
+      const e = parseEvent(fallback, null);
+      events = e.activities.length || e.unknown.length ? [e] : [];
+    }
+    days.push({
+      date: iso(meta.year, meta.month, col.day),
+      extractionMode: mode,
+      events,
+      activities: events.flatMap((e) => e.activities),
+      unknown: events.flatMap((e) => e.unknown),
+    });
+  }
+
+  diagnostics.push(`Página ${numeroPagina}: ${boxes.length} rectángulos elementales detectados.`);
+  return { days, total };
+}
+
 async function extractCrewSchedulePdf(file) {
   const pdf = await pdfjs.getDocument({
       data: new Uint8Array(await file.arrayBuffer()),
@@ -449,51 +591,11 @@ async function extractCrewSchedulePdf(file) {
     total = 0;
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n),
-      viewport = page.getViewport({ scale: 1 }),
       items = normalizeText(await page.getTextContent());
     meta ??= metadata(items);
-    const cols = columns(items, meta.month, viewport.width),
-      headerY = Math.min(...cols.map((c) => c.y));
-    let boxes = [];
-    try {
-      boxes = await detectBoxes(page, cols, headerY);
-    } catch (e) {
-      diagnostics.push(`Página ${n}: ${String(e)}`);
-    }
-    total += boxes.length;
-    const assigned = assign(items, boxes);
-    for (const col of cols) {
-      const dayBoxes = boxes
-        .filter((b) => {
-          const x = (b.left + b.right) / 2;
-          return x >= col.left && x < col.right;
-        })
-        .sort((a, b) => b.top - a.top);
-      let mode = 'rectangles',
-        events = dayBoxes
-          .map((b) => parseEvent(assigned.get(b.id) ?? [], b))
-          .filter((e) => e.activities.length || e.unknown.length);
-      // Page-wide fallback only. Never reread one empty day if boxes exist elsewhere.
-      if (!boxes.length) {
-        mode = 'page-fallback';
-        const fallback = items.filter((v) => {
-          const p = center(v);
-          return p.x >= col.left && p.x < col.right && p.y < headerY - 2;
-        });
-        const e = parseEvent(fallback, null);
-        events = e.activities.length || e.unknown.length ? [e] : [];
-      }
-      days.push({
-        date: iso(meta.year, meta.month, col.day),
-        extractionMode: mode,
-        events,
-        activities: events.flatMap((e) => e.activities),
-        unknown: events.flatMap((e) => e.unknown),
-      });
-    }
-    diagnostics.push(
-      `Página ${n}: ${boxes.length} rectángulos elementales detectados.`
-    );
+    const leido = await leerDiasDePagina(page, items, meta, n, diagnostics);
+    days.push(...leido.days);
+    total += leido.total;
   }
   if (!meta) throw new Error('PDF vacío');
   mergeCrossDayContinuations(days);
@@ -526,9 +628,17 @@ function utcInstant(date, time, dayOffset = 0) {
   if (!match) return null;
   return new Date(Date.UTC(date.year, date.month - 1, date.day + dayOffset, Number(match[1]), Number(match[2]))).toISOString();
 }
+// Códigos de actividad que no son vuelo. No son estándar: son el vocabulario
+// que usa Vueling en el calendario, y salieron de revisar un PDF real con su
+// tripulante. Los que se dudaban se preguntaron antes de fijarlos:
+//   SROF  descanso
+//   PAT   permiso de paternidad (descanso), no un "patrón" de reserva
+//   RVAC  vacaciones; VAC vacaciones; VPER permiso personal; ZPER descanso
+// Si aparece uno nuevo, lo conservador es que caiga en 'duty' (día trabajado):
+// es lo que ya hace el final de la función.
 function classifyOther(code) {
   const value = code.toUpperCase();
-  if (/^(?:OFF|AOFF|SROF|XSOF|NROF|ZPER|FR|VAC|PAT)/.test(value)) return 'rest';
+  if (/^(?:OFF|AOFF|SROF|XSOF|NROF|ZPER|FR|VAC|RVAC|VPER|PAT)/.test(value)) return 'rest';
   if (/(?:SBY|RES|RVA|IMAG)/.test(value)) return 'reserve';
   if (/^(?:LM|TRN|SIM|LPC|OPC|REU|VICC|EVAL|SBT)/.test(value)) return 'training';
   return 'duty';
@@ -617,6 +727,48 @@ function toImportedEvent(activity, date) {
     type: classifyOther(activity.code),
   };
 }
+/**
+ * Lo mismo que `extractCrewSchedule`, pero a partir de las palabras ya
+ * extraídas del PDF: una entrada por página, con la misma forma que devuelve
+ * `page.getTextContent().items` (al menos `str`, `transform` y `width`).
+ *
+ * Existe para poder probar la interpretación sin un PDF ni un canvas, que son
+ * justo las dos cosas que hacen imposible un test en Node. El importador de
+ * verdad usa este camino para las páginas, así que un test que pase por aquí
+ * ejerce el mismo código.
+ */
+export function extractCrewScheduleFromPages(pages, nombre = 'calendario.pdf', { pageWidth = 842 } = {}) {
+  const items0 = normalizeText({ items: pages[0] ?? [] });
+  const meta = metadata(items0);
+  const days = [];
+  const diagnostics = [];
+
+  pages.forEach((pageItems, index) => {
+    const items = normalizeText({ items: pageItems });
+    const dias = leerDiasDeColumnas(items, meta, pageWidth);
+    days.push(...dias);
+    diagnostics.push(`Página ${index + 1}: ${dias.length} columnas leídas como lista.`);
+  });
+
+  mergeCrossDayContinuations(days);
+  const all = days.flatMap((d) => d.activities);
+  return {
+    parserVersion: VERSION,
+    sourceFile: nombre,
+    ...meta,
+    summary: {
+      days: days.length,
+      eventBoxes: 0,
+      duties: days.filter((d) => d.activities.some((a) => a.type === 'flight')).length,
+      flights: all.filter((a) => a.type === 'flight').length,
+      unknownTokens: 0,
+      fallbackDays: 0,
+    },
+    diagnostics,
+    days,
+  };
+}
+
 export async function extractCrewSchedule(file) {
   const extracted = await extractCrewSchedulePdf(file);
   const events = {};
