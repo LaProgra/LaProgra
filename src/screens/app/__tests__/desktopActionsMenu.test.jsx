@@ -1,0 +1,186 @@
+import { JSDOM } from "jsdom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// En escritorio, el PDF y el uso horario vivían en la columna: una fila de
+// botones más el selector. Ahora van en un sub-menú que abre el burger de al
+// lado de Horarios, y la columna queda libre.
+
+const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+  url: "https://app.test/",
+});
+globalThis.window = dom.window;
+globalThis.document = dom.window.document;
+try {
+  Object.defineProperty(globalThis, "navigator", {
+    value: dom.window.navigator,
+    configurable: true,
+  });
+} catch {
+  // Solo lectura en algunas versiones de Node.
+}
+globalThis.HTMLElement = dom.window.HTMLElement;
+globalThis.Element = dom.window.Element;
+globalThis.Node = dom.window.Node;
+globalThis.SVGElement = dom.window.SVGElement;
+globalThis.MutationObserver = dom.window.MutationObserver;
+globalThis.ResizeObserver = dom.window.ResizeObserver || class { observe() {} unobserve() {} disconnect() {} };
+globalThis.IntersectionObserver = dom.window.IntersectionObserver || class { observe() {} unobserve() {} disconnect() {} };
+globalThis.getComputedStyle = dom.window.getComputedStyle;
+globalThis.requestAnimationFrame = (callback) => setTimeout(callback, 0);
+globalThis.cancelAnimationFrame = () => {};
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const { AppNav } = await import("../appNav.jsx");
+
+const props = {
+  active: "calendar",
+  setActive: () => {},
+  desktop: true,
+  timeZonePreference: "base",
+  baseIata: "BCN",
+  baseTimeZone: "Europe/Madrid",
+  displayTimeZone: "Europe/Madrid",
+  onTimeZoneChange: () => {},
+  onLogout: () => {},
+};
+
+describe("el burger de escritorio esconde PDF y uso horario", () => {
+  let act;
+  let React;
+  let createRoot;
+  let contenedor;
+  let root;
+
+  beforeEach(async () => {
+    ({ act } = await import("react"));
+    React = await import("react");
+    ({ createRoot } = await import("react-dom/client"));
+    contenedor = document.createElement("div");
+    document.body.appendChild(contenedor);
+    root = createRoot(contenedor);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    contenedor.remove();
+  });
+
+  const burger = () =>
+    contenedor.querySelector('[aria-label="Más acciones del calendario"]');
+  const subMenu = () =>
+    contenedor.querySelector('[aria-label="Más acciones del calendario"][role]') ||
+    contenedor.querySelector("section[aria-label='Más acciones del calendario']");
+
+  async function montar(extra = {}) {
+    await act(async () => {
+      root.render(React.createElement(AppNav, { ...props, ...extra }));
+    });
+  }
+
+  async function abrir() {
+    await act(async () => {
+      burger().dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+  }
+
+  it("el burger está en la misma fila que Horarios", async () => {
+    await montar();
+    const botonHorarios = [...contenedor.querySelectorAll("button")].find(
+      (b) => b.textContent.includes("Horarios"),
+    );
+    expect(botonHorarios).toBeTruthy();
+    expect(burger()).toBeTruthy();
+    // Mismo contenedor de fila: ni uno envuelto en otro div.
+    expect(burger().parentElement).toBe(botonHorarios.parentElement);
+  });
+
+  it("cerrado, PDF y selector no están en la columna", async () => {
+    await montar();
+    const aside = contenedor.querySelector("aside");
+    expect(aside.textContent).not.toContain("PDF");
+    expect(aside.querySelector("select#time-zone-mode")).toBeFalsy();
+    expect(subMenu()).toBeFalsy();
+  });
+
+  it("abierto, salen PDF y el selector", async () => {
+    await montar();
+    await abrir();
+    expect(subMenu(), "el sub-menú debe abrirse").toBeTruthy();
+    expect(subMenu().textContent).toContain("Descargar PDF");
+    expect(subMenu().querySelector("select#time-zone-mode")).toBeTruthy();
+    expect(burger().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("el PDF del sub-menú lanza la descarga", async () => {
+    const escucha = vi.fn();
+    window.addEventListener("calendar:download", escucha);
+    await montar();
+    await abrir();
+    const boton = [...subMenu().querySelectorAll("button")].find((b) =>
+      b.textContent.includes("Descargar PDF"),
+    );
+    await act(async () => {
+      boton.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    expect(escucha).toHaveBeenCalled();
+    // Y se cierra, que es lo que se espera tras elegir una acción.
+    expect(subMenu()).toBeFalsy();
+    window.removeEventListener("calendar:download", escucha);
+  });
+
+  it("se cierra con el fondo y con el propio burger", async () => {
+    await montar();
+    await abrir();
+    const fondo = contenedor.querySelector('[aria-label="Cerrar más acciones"]');
+    expect(fondo).toBeTruthy();
+    await act(async () => {
+      fondo.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    expect(subMenu()).toBeFalsy();
+
+    await abrir();
+    expect(subMenu()).toBeTruthy();
+    await abrir();
+    expect(subMenu()).toBeFalsy();
+  });
+
+  it("el sub-menú se ancla a la fila de botones, no al fondo de la columna", async () => {
+    // Si se anclara al bloque inferior, al abrirse taparía el aviso de zona.
+    await montar({ showTimeZoneNotice: false });
+    await abrir();
+    const seccion = contenedor.querySelector(
+      "section[aria-label='Más acciones del calendario']",
+    );
+    expect(seccion.parentElement).toBe(burger().parentElement);
+    expect(seccion.className).toContain("bottom-full");
+  });
+
+  it("con el sub-menú abierto, el aviso de zona se aparta", async () => {
+    // El panel flotante se abre justo encima del aviso; si siguiera visible,
+    // quedaría debajo del panel y parecería un fallo de pintado.
+    await montar();
+    await act(async () => {
+      window.dispatchEvent(
+        new dom.window.CustomEvent("calendar:times-visible", { detail: true }),
+      );
+    });
+    const avisoAntes = contenedor.querySelector('[role="status"]');
+    expect(avisoAntes, "el aviso debe verse con el menú cerrado").toBeTruthy();
+
+    await abrir();
+    expect(contenedor.querySelector('[role="status"]')).toBeFalsy();
+
+    // Y vuelve al cerrar.
+    await abrir();
+    expect(contenedor.querySelector('[role="status"]')).toBeTruthy();
+  });
+
+  it("en la comparación no hay Crear y el selector sigue en el sub-menú", async () => {
+    await montar({ active: "compare" });
+    const botones = [...contenedor.querySelectorAll("button")];
+    expect(botones.some((b) => b.textContent.includes("Crear"))).toBeFalsy();
+    expect(burger()).toBeTruthy();
+    await abrir();
+    expect(subMenu().querySelector("select#time-zone-mode")).toBeTruthy();
+  });
+});

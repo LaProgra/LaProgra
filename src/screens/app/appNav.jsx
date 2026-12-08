@@ -136,6 +136,10 @@ export function AppNav({
   showTimeZoneNotice = false,
 }) {
   const [compactMenuOpen, setCompactMenuOpen] = useState(false);
+  // En escritorio, PDF y uso horario viven en un sub-menu: en la columna
+  // ocupaban una fila entera de botones y el selector, y entre los dos repetian
+  // lo que ya se ve en el calendario.
+  const [desktopMenuOpen, setDesktopMenuOpen] = useState(false);
   const hasSyncFailure = Boolean(syncFailure);
   // La frase es la misma para las dos ubicaciones: en Local cada hora va en la
   // zona de su aeropuerto, así que no se nombra ciudad.
@@ -166,7 +170,11 @@ export function AppNav({
 
   const runCalendarAction = (action) => {
     setCompactMenuOpen(false);
-    window.dispatchEvent(new CustomEvent(`calendar:${action}`));
+    // La clase se toma de la ventana: con más de una ventana montada (tests con
+    // jsdom) el CustomEvent global no es el del destino y dispatchEvent lo
+    // rechaza. Mismo motivo que en calendarView.
+    const Evento = window.CustomEvent || CustomEvent;
+    window.dispatchEvent(new Evento(`calendar:${action}`));
   };
 
   if (desktop) {
@@ -188,10 +196,12 @@ export function AppNav({
             </button>
           ))}
         </nav>
-        <div className="mt-auto">
+        <div className="relative mt-auto">
           {/* El aviso va aquí arriba, pegado a los botones, y no en la
               cabecera del calendario: así no empuja el contenido hacia abajo. */}
-          {avisoVisible && (
+          {/* Con el sub-menú abierto se esconde: el panel flotante se abre
+              justo encima y, si no, lo taparía. */}
+          {avisoVisible && !desktopMenuOpen && (
             <TimeZoneNotice
               display={avisoZona}
               preference={timeZonePreference}
@@ -200,20 +210,63 @@ export function AppNav({
           )}
           {(active === "calendar" || active === "compare") && (
             <>
-              <div className={`mb-3 grid gap-2 ${active === "calendar" ? "grid-cols-3" : "grid-cols-2"}`}>
+              {/* La fila de siempre, sin PDF: queda Crear (si toca), Horarios
+                  y el burger del sub-menú, que es el contenedor relative del
+                  panel flotante. */}
+              <div className="relative grid gap-2" style={{ gridTemplateColumns: `repeat(${active === "calendar" ? 3 : 2}, minmax(0, 1fr))` }}>
                 {active === "calendar" && (
                   <button type="button" onClick={() => runCalendarAction("create")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-[#176BFF] text-[11px] font-semibold text-white"><Plus size={19} />Crear</button>
                 )}
-                <button type="button" onClick={() => runCalendarAction("download")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Download size={19} />PDF</button>
                 <button type="button" onClick={() => runCalendarAction("toggle-times")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Clock3 size={19} />Horarios</button>
+                <button
+                  type="button"
+                  onClick={() => setDesktopMenuOpen((value) => !value)}
+                  aria-label="Más acciones del calendario"
+                  aria-expanded={desktopMenuOpen}
+                  className={`flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] text-[11px] font-semibold transition ${desktopMenuOpen ? "bg-slate-200 text-slate-900 dark:bg-white/[.12] dark:text-white" : "bg-slate-50 text-slate-700 hover:bg-slate-100 dark:bg-white/[.06] dark:text-slate-200 dark:hover:bg-white/[.1]"}`}
+                >
+                  {desktopMenuOpen ? <X size={19} /> : <Menu size={19} />}
+                  Más
+                </button>
+                {/* El sub-menú se abre encima de la fila, anclado a ella: así
+                    crece hacia el hueco del calendario y no tapa ni el aviso de
+                    zona ni el selector, que están más arriba en la columna. */}
+                {desktopMenuOpen && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Cerrar más acciones"
+                      onClick={() => setDesktopMenuOpen(false)}
+                      className="fixed inset-0 z-[35] cursor-default bg-black/20 lg:bg-transparent"
+                    />
+                    <section
+                      aria-label="Más acciones del calendario"
+                      className="absolute bottom-full left-0 right-0 z-[36] mb-2 max-h-[min(60vh,26rem)] overflow-y-auto rounded-[18px] border border-black/[.08] bg-white p-3 shadow-2xl dark:border-white/[.1] dark:bg-[#181B20]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDesktopMenuOpen(false);
+                          runCalendarAction("download");
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-[12px] bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"
+                      >
+                        <Download size={16} />
+                        Descargar PDF
+                      </button>
+                      <div className="mt-2">
+                        <TimeZoneSelector
+                          timeZonePreference={timeZonePreference}
+                          baseIata={baseIata}
+                          baseTimeZone={baseTimeZone}
+                          displayTimeZone={displayTimeZone}
+                          onTimeZoneChange={onTimeZoneChange}
+                        />
+                      </div>
+                    </section>
+                  </>
+                )}
               </div>
-              <TimeZoneSelector
-                timeZonePreference={timeZonePreference}
-                baseIata={baseIata}
-                baseTimeZone={baseTimeZone}
-                displayTimeZone={displayTimeZone}
-                onTimeZoneChange={onTimeZoneChange}
-              />
             </>
           )}
         </div>
