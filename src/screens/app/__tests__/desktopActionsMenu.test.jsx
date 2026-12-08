@@ -158,7 +158,7 @@ describe("el burger de escritorio esconde PDF y uso horario", () => {
   it("con el sub-menú abierto, el aviso de zona se aparta", async () => {
     // El panel flotante se abre justo encima del aviso; si siguiera visible,
     // quedaría debajo del panel y parecería un fallo de pintado.
-    await montar();
+    await montar({ timeZonePreference: "local" });
     await act(async () => {
       window.dispatchEvent(
         new dom.window.CustomEvent("calendar:times-visible", { detail: true }),
