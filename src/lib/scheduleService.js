@@ -4,30 +4,8 @@ import { isProgrammedActivity } from "./scheduleAnalysis";
 import { flightSegments } from "./flightSegments";
 import { getDateInTimeZone, zonedDateTimeToUtc } from "./timeZone";
 
-// Las tres categorías de coincidencia. La clave coincide con `locationType`.
-export const MATCH_CATEGORIES = {
-  flight: "En vuelo",
-  airport: "Escala",
-  city: "En ciudad",
-};
-
 const normalizeFlightNumber = (value) =>
   String(value || "").toUpperCase().replace(/\s/g, "");
-
-const eventFlightNumber = (event) =>
-  normalizeFlightNumber(event?.flightNumber || event?.legs?.[0]?.flightNumber);
-
-// ¿Estas dos presencias nacen del mismo vuelo (mismo número y mismo día)?
-const sharesFlight = (a, b) => {
-  const number = eventFlightNumber(a);
-  return (
-    Boolean(number) &&
-    number === eventFlightNumber(b) &&
-    a.year === b.year &&
-    a.month === b.month &&
-    a.day === b.day
-  );
-};
 
 export async function isUsernameAvailable(username) {
   const normalized = String(username || "").trim().toLowerCase();
@@ -158,152 +136,10 @@ export async function loadFriendSchedule(friendUserIds, month, year) {
   return data?.users || [];
 }
 
-export function compareFriendSchedules(currentEvents, friendUsers, options = {}) {
-  const users = [{ id: "me", username: "Tú", base: options.baseIata, events: currentEvents }, ...friendUsers];
-  const timeZone = options.timeZone || "Europe/Madrid";
-  const periodStart = new Date(zonedDateTimeToUtc({ year: options.year, month: options.month, day: 1 }, "00:00", timeZone)).getTime();
-  const nextMonth = new Date(Date.UTC(options.year, options.month, 1));
-  const periodEnd = new Date(zonedDateTimeToUtc({ year: nextMonth.getUTCFullYear(), month: nextMonth.getUTCMonth() + 1, day: 1 }, "00:00", timeZone)).getTime();
-  const presences = users.map((user) => ({ user, ...buildUserPresences(user, periodStart, periodEnd) }));
-  const matches = [];
-  const seen = new Map();
-  const addMatches = (leftList, rightList, locationType, minimumMinutes) => {
-    leftList.forEach((left) => rightList.forEach((right) => {
-      if (left.user.id === right.user.id) return;
-      const sameLocation = locationType === "airport"
-        ? left.airportIata && left.airportIata === right.airportIata
-        : left.cityKey && left.cityKey === right.cityKey;
-      if (!sameLocation) return;
-      // Si ya comparten vuelo, la coincidencia se muestra como "En vuelo" y
-      // no se repite como escala ni como posible en la ciudad.
-      if (sharesFlight(left.event, right.event)) return;
-      const overlapStart = Math.max(left.startAt, right.startAt);
-      const overlapEnd = Math.min(left.endAt, right.endAt);
-      if (overlapEnd <= overlapStart) return;
-      const durationMinutes = Math.round((overlapEnd - overlapStart) / 60000);
-      if (durationMinutes < minimumMinutes) return;
-      // La coincidencia urbana acredita presencia simultánea en la misma ciudad.
-      const type = locationType === "airport" ? "operational_airport" : "city_overlap";
-      const matchLocationType = locationType;
-      const place = locationType === "airport" ? left.airportIata : left.city;
-      const participants = [left, right].map((presence) => ({
-        id: presence.user.id,
-        username: presence.user.username,
-        role: presence.kind,
-        event: presence.event,
-        at: new Date(overlapStart).toISOString(),
-        presenceStartedAt: new Date(presence.startAt).toISOString(),
-        presenceEndedAt: new Date(presence.endAt).toISOString(),
-        continuedIntoMatch: presence.startAt < overlapStart,
-        flightNumber: presence.event.flightNumber || presence.event.legs?.[0]?.flightNumber || "",
-        route: presence.event.label || "",
-        airportIata: presence.airportIata,
-        startEvent: presence.event,
-        endEvent: findBoundaryEvent(presence.user, overlapEnd),
-      }));
-      const key = `${type}|${[left.user.id, right.user.id].sort().join("|")}|${[left.eventKey, right.eventKey].sort().join("|")}|${place}|${overlapStart}`;
-      const candidate = {
-        type,
-        locationType: matchLocationType,
-        confidence: locationType === "airport" ? "operational" : "location",
-        airportIata: locationType === "airport" ? left.airportIata : null,
-        airportCity: locationType === "airport" ? getAirportCity(left.airportIata) : left.city,
-        city: left.city || right.city,
-        startedAt: new Date(overlapStart).toISOString(),
-        endedAt: new Date(overlapEnd).toISOString(),
-        distanceMinutes: durationMinutes,
-        participants,
-        users: [left.user, right.user],
-        events: [left.event, right.event],
-        // Marca el caso en que ambos acaban de llegar a la misma ciudad.
-        sharedArrivalDay:
-          locationType === "city"
-          && left.kind === "city"
-          && right.kind === "city"
-          && new Date(left.startAt).toISOString().slice(0, 10) === new Date(right.startAt).toISOString().slice(0, 10)
-          && new Date(left.startAt).toISOString().slice(0, 10) === new Date(overlapStart).toISOString().slice(0, 10),
-      };
-      if (!seen.has(key) || seen.get(key).distanceMinutes < durationMinutes) seen.set(key, candidate);
-    }));
-  };
-  for (let index = 0; index < presences.length; index += 1) {
-    for (let next = index + 1; next < presences.length; next += 1) {
-      addMatches(presences[index].airport, presences[next].airport, "airport", 1);
-      addMatches(presences[index].city, presences[next].city, "city", 180);
-    }
-  }
-  matches.push(...seen.values());
-
-  // ── Coincidencias EN VUELO: misma tripulación en el mismo vuelo ──
-  // Se agrupa por número de vuelo + origen + destino + día de salida, así un
-  // vuelo con 3 o más personas genera una sola coincidencia (y el modo
-  // "Todos" funciona).
-  const flightGroups = new Map();
-  presences.forEach(({ user, flights }) => {
-    (flights || []).forEach((flight) => {
-      const number = normalizeFlightNumber(flight.flightNumber);
-      if (!number) return;
-      if (flight.arrivalAt <= periodStart || flight.departureAt >= periodEnd) return;
-
-      const origin = normalizeAirportIata(flight.originIata) || "";
-      const destination = normalizeAirportIata(flight.destinationIata) || "";
-      const day = new Date(flight.departureAt).toISOString().slice(0, 10);
-      const key = `${number}|${origin}|${destination}|${day}`;
-
-      if (!flightGroups.has(key)) {
-        flightGroups.set(key, { number, origin, destination, members: new Map() });
-      }
-      const group = flightGroups.get(key);
-      if (!group.members.has(user.id)) group.members.set(user.id, { user, flight });
-    });
-  });
-
-  flightGroups.forEach((group) => {
-    if (group.members.size < 2) return;
-
-    const members = [...group.members.values()];
-    const startAt = Math.max(...members.map(({ flight }) => flight.departureAt));
-    const endAt = Math.min(...members.map(({ flight }) => flight.arrivalAt));
-    if (endAt <= startAt) return;
-
-    const route =
-      group.origin && group.destination
-        ? `${group.origin}-${group.destination}`
-        : members[0].flight.event.label || "";
-
-    matches.push({
-      type: "same_flight",
-      locationType: "flight",
-      confidence: "certain",
-      airportIata: null,
-      airportCity: null,
-      city: null,
-      flightNumber: group.number,
-      route,
-      startedAt: new Date(startAt).toISOString(),
-      endedAt: new Date(endAt).toISOString(),
-      distanceMinutes: Math.round((endAt - startAt) / 60000),
-      participants: members.map(({ user, flight }) => ({
-        id: user.id,
-        username: user.username,
-        role: "flight",
-        event: flight.event,
-        at: new Date(startAt).toISOString(),
-        presenceStartedAt: new Date(flight.departureAt).toISOString(),
-        presenceEndedAt: new Date(flight.arrivalAt).toISOString(),
-        continuedIntoMatch: false,
-        flightNumber: group.number,
-        route,
-      })),
-      users: members.map(({ user }) => user),
-      events: members.map(({ flight }) => flight.event),
-    });
-  });
-  return matches
-    .filter((match) => options.mode !== "all" || users.every((user) => match.users.some((matchUser) => matchUser.id === user.id)))
-    .sort((a, b) => new Date(a.startedAt) - new Date(b.startedAt));
-
-}
+// La comparación vive en friendMatches.js: es lógica pura y se prueba con
+// programaciones de verdad sin levantar Supabase. Se re-exporta aquí para no
+// romper los imports existentes.
+export { compareFriendSchedules, groupFriendMatches, MATCH_CATEGORIES } from "./friendMatches";
 
 function buildUserPresences(user, periodStart, periodEnd) {
   const airport = [];
@@ -453,69 +289,6 @@ function eventDateKeys(event, timeZone) {
 
 
 
-function legacyGroupFriendMatches(matches) {
-  const groups = new Map();
-  matches.forEach((match) => { const key = `${match.startedAt.slice(0, 10)}|${match.airportIata || "FREE"}`; if (!groups.has(key)) groups.set(key, { key, date: match.startedAt.slice(0, 10), airportIata: match.airportIata || "LIBRE", airportCity: match.airportCity || "Día libre", matches: [] }); groups.get(key).matches.push(match); });
-  const sorted = [...groups.values()].sort((a, b) => a.date.localeCompare(b.date));
-  const dayIndex = (value) => {
-    const [year, month, day] = value.split("-").map(Number);
-    return Date.UTC(year, month - 1, day) / 86400000;
-  };
-  const merged = [];
-  sorted.forEach((group) => {
-    const previous = merged[merged.length - 1];
-    const participants = group.matches[0]?.participants?.map((participant) => participant.id).sort().join(",");
-    const previousParticipants = previous?.matches[0]?.participants?.map((participant) => participant.id).sort().join(",");
-    const isNextDay = previous && previous.airportIata === "LIBRE" && group.airportIata === "LIBRE" && participants === previousParticipants && dayIndex(group.date) - dayIndex(previous.dateEnd || previous.date) === 1;
-    if (isNextDay) {
-      previous.dateEnd = group.date;
-      previous.matches.push(...group.matches);
-    } else {
-      merged.push({ ...group, dateEnd: group.date });
-    }
-  });
-  return merged;
-}
-
-export function groupFriendMatches(matches) {
-  const groups = new Map();
-  matches.forEach((match) => {
-    const locationType = match.locationType || "airport";
-    const place =
-      locationType === "airport" ? match.airportIata
-      : locationType === "city" ? match.city
-      : locationType === "flight" ? match.flightNumber
-      : "FREE";
-    const key = `${match.startedAt.slice(0, 10)}|${locationType}|${place || "unknown"}`;
-    if (!groups.has(key)) groups.set(key, {
-      key,
-      date: match.startedAt.slice(0, 10),
-      dateEnd: match.endedAt.slice(0, 10),
-      airportIata: match.airportIata,
-      airportCity: match.airportCity,
-      city: match.city,
-      flightNumber: match.flightNumber,
-      route: match.route,
-      locationType,
-      matches: [],
-    });
-    groups.get(key).matches.push(match);
-  });
-  const sorted = [...groups.values()].sort((a, b) => a.date.localeCompare(b.date));
-  const dayIndex = (value) => {
-    const [year, month, day] = value.split("-").map(Number);
-    return Date.UTC(year, month - 1, day) / 86400000;
-  };
-  const merged = [];
-  sorted.forEach((group) => {
-    const previous = merged[merged.length - 1];
-    const participants = group.matches[0]?.participants?.map((person) => person.id).sort().join(",");
-    const previousParticipants = previous?.matches[0]?.participants?.map((person) => person.id).sort().join(",");
-    merged.push({ ...group, dateEnd: group.dateEnd || group.date });
-  });
-  return merged;
-}
-
 export function buildAirportPresence(event, eventIndex = 0, options = {}) {
   const legs = [...(event.legs || [])].sort((a, b) => a.sequence - b.sequence);
   const eventKey = event.id || `${event.year}-${event.month}-${event.day}-${event.label || "event"}-${eventIndex}`;
@@ -559,43 +332,6 @@ export function buildAirportPresence(event, eventIndex = 0, options = {}) {
 function normalizeAirportIata(value) {
   const normalized = String(value || "").trim().toUpperCase();
   return /^[A-Z]{3}$/.test(normalized) ? normalized : null;
-}
-
-function closeAirportStays(presences, periodEnd) {
-  const departures = presences
-    .filter((presence) => ["departure", "firma"].includes(presence.kind))
-    .sort((a, b) => a.startAt - b.startAt);
-  return presences.map((presence) => {
-    if (!["arrival", "stay"].includes(presence.kind)) {
-      return { ...presence, endAt: Math.min(presence.endAt, periodEnd) };
-    }
-    const nextDeparture = departures.find(
-      (candidate) => candidate.airportIata === presence.airportIata && candidate.startAt >= presence.startAt,
-    );
-    return { ...presence, endAt: Math.min(nextDeparture?.startAt || periodEnd, periodEnd) };
-  }).filter((presence) => presence.endAt >= presence.startAt);
-}
-
-function subtractKnownLocations(presences) {
-  const known = presences
-    .filter((presence) => presence.kind !== "base" && presence.startAt < presence.endAt)
-    .sort((a, b) => a.startAt - b.startAt);
-  return presences.flatMap((presence) => {
-    if (presence.kind !== "base") return presence.airportIata ? [presence] : [];
-    let fragments = [{ startAt: presence.startAt, endAt: presence.endAt }];
-    known.forEach((block) => {
-      fragments = fragments.flatMap((fragment) => {
-        if (block.endAt <= fragment.startAt || block.startAt >= fragment.endAt) return [fragment];
-        return [
-          ...(fragment.startAt < block.startAt ? [{ startAt: fragment.startAt, endAt: block.startAt }] : []),
-          ...(block.endAt < fragment.endAt ? [{ startAt: block.endAt, endAt: fragment.endAt }] : []),
-        ];
-      });
-    });
-    return fragments
-      .filter((fragment) => fragment.endAt > fragment.startAt)
-      .map((fragment) => ({ ...presence, startAt: fragment.startAt, endAt: fragment.endAt }));
-  });
 }
 
 export async function saveScheduleEvents(userId, eventsByDay) {
