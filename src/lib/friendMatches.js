@@ -16,6 +16,11 @@ import { getDateInTimeZone, zonedDateTimeToUtc } from "./timeZone";
 //      dos París, pero hay 30 km y dos terminales de por medio.
 //   3. No existían los días libres en común, que es lo que de verdad se busca
 //      cuando alguien abre esta pantalla.
+//   4. Estar en casa no es una escala. Si alguien aterriza en su base y no
+//      vuelve a volar hasta dentro de dos semanas, tenía una presencia de
+//      diecinueve días «en el aeropuerto» y cada visita del otro era una
+//      coincidencia. En un mes eran cinco tarjetas de «escala en Madrid» que no
+//      eran más que los dos viviendo donde viven.
 //
 // El módulo es puro: no toca Supabase ni la base de datos, así que se puede
 // probar con programaciones de verdad sin levantar nada.
@@ -110,19 +115,70 @@ function airportPresences(user, periodStart, periodEnd) {
       eventKey: flight.eventKey,
       user,
       flightNumber: normalizeFlightNumber(flight.flightNumber),
+      // `connection` marca que se está de paso. Sin esto, «vive en Madrid» y
+      // «está de escala en Madrid» son lo mismo.
+      context: flight.context || "connection",
     });
   };
 
+  const homeIata = normalizeIata(user.base);
+
+  // Firmas que ya quedan representadas por la llegada anterior. Pasa cuando se
+  // llega a la base y se sigue volando desde ella: la persona está en el
+  // aeropuerto desde que aterriza, no desde que firma.
+  const firmasCubiertas = new Set();
   flights.forEach((flight, index) => {
+    if (index === 0 || homeIata === null) return;
+    const anterior = flights[index - 1];
+    if (
+      normalizeIata(anterior.destinationIata) === homeIata &&
+      normalizeIata(flight.originIata) === homeIata
+    ) {
+      firmasCubiertas.add(index);
+    }
+  });
+
+  flights.forEach((flight, index) => {
+    const siguiente = flights[index + 1];
+
     // La firma es presencial en el origen del vuelo.
-    if (flight.firmaAt !== null && flight.firmaAt < flight.departureAt) {
+    if (
+      flight.firmaAt !== null &&
+      flight.firmaAt < flight.departureAt &&
+      !firmasCubiertas.has(index)
+    ) {
       push("firma", flight.originIata, flight.firmaAt, flight.departureAt, flight);
     }
-    // Estancia en el destino hasta la siguiente salida (o el final del mes,
-    // más el margen de madrugada).
-    const siguiente = flights[index + 1];
+
+    // ── Dónde se está después de aterrizar ──
+    //
+    // Si el avión aterriza en la base, la persona se va a casa: entre ese
+    // aterrizaje y su próximo vuelo no está en la terminal. Esto era lo que
+    // convertía «Iberia no vuelve a volar hasta el 19» en una presencia de
+    // diecinueve días en el aeropuerto de Madrid, y en cinco tarjetas de
+    // «escala en Madrid» cada vez que el otro pasaba por allí.
+    //
+    // La excepción es la conexión: si el siguiente vuelo despega del mismo
+    // aeropuerto, se está allí esperando, y eso sí cuenta.
+    const destino = normalizeIata(flight.destinationIata);
+    if (homeIata !== null && destino === homeIata) {
+      if (!siguiente || normalizeIata(siguiente.originIata) !== homeIata) return;
+      // El contexto lo pone el vuelo que acaba de llegar: la espera empieza al
+      // aterrizar, no cuando sale el siguiente.
+      push("connection", destino, flight.arrivalAt, siguiente.departureAt, {
+        ...flight,
+        context: "connection",
+      });
+      return;
+    }
+
+    // Fuera de la base se está allí hasta la siguiente salida (o el final del
+    // mes, más el margen de madrugada).
     const salidaSiguiente = siguiente?.departureAt ?? limiteDuro;
-    push("arrival", flight.destinationIata, flight.arrivalAt, salidaSiguiente, flight);
+    push("arrival", destino, flight.arrivalAt, salidaSiguiente, {
+      ...flight,
+      context: "connection",
+    });
   });
 
   return presences;
@@ -254,6 +310,17 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
             a.event?.month === b.event?.month &&
             a.event?.day === b.event?.day;
           if (sameFlight) return;
+
+          // Una escala necesita a alguien de paso. Dos personas en el mismo
+          // aeropuerto porque las dos viven allí no es una escala: es la
+          // ciudad. Eso ya lo cuenta el calendario, y aquí sería ruido.
+          //
+          // La excepción es la conexión: si alguien llega y sigue volando, está
+          // de paso aunque el aeropuerto sea su base.
+          const dePaso =
+            a.airportIata !== normalizeIata(left.user.base) &&
+            b.airportIata !== normalizeIata(right.user.base);
+          if (!dePaso) return;
 
           add({
             // La ventana se recorta al mes: una noche que acaba el día 1 a las

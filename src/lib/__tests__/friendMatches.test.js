@@ -201,6 +201,151 @@ describe("días libres", () => {
   });
 });
 
+describe("estar en casa no es una escala", () => {
+  // El caso real: el 30 de noviembre el de Iberia aterriza en MAD a las 09:55 y
+  // no vuelve a volar hasta el 19 de diciembre. Entre medias el de Swiftair va
+  // y viene a Madrid muchas veces. Todas salían como «escala en Madrid», y no
+  // eran más que los dos en la ciudad donde viven.
+  const aterrizaEnCasa = {
+    id: "ib-nov",
+    day: 30,
+    month: 11,
+    year: 2026,
+    label: "RVN-MAD",
+    flightNumber: "IB3000",
+    type: "duty",
+    startsAt: "2026-11-30T07:00:00.000Z",
+    endsAt: "2026-11-30T08:55:00.000Z",
+    legs: [
+      {
+        sequence: 1,
+        flightNumber: "IB3000",
+        originIata: "RVN",
+        destinationIata: "MAD",
+        departureAt: "2026-11-30T07:00:00.000Z",
+        arrivalAt: "2026-11-30T08:55:00.000Z",
+      },
+    ],
+  };
+
+  const vuelveAVolar = {
+    id: "ib-dic",
+    day: 19,
+    month: 12,
+    year: 2026,
+    label: "MAD-RVN",
+    flightNumber: "IB3001",
+    type: "duty",
+    startsAt: "2026-12-19T07:00:00.000Z",
+    endsAt: "2026-12-19T11:55:00.000Z",
+    firmaAt: "2026-12-19T05:45:00.000Z",
+    legs: [
+      {
+        sequence: 1,
+        flightNumber: "IB3001",
+        originIata: "MAD",
+        destinationIata: "RVN",
+        departureAt: "2026-12-19T07:00:00.000Z",
+        arrivalAt: "2026-12-19T11:55:00.000Z",
+      },
+    ],
+  };
+
+  const tarjetasEnMadrid = (matches) =>
+    groupFriendMatches(matches).filter(
+      (group) => group.locationType === "airport" && group.airportIata === "MAD",
+    );
+
+  it("un aterrizaje en la base no deja a nadie «en el aeropuerto» diecinueve días", () => {
+    // Antes: llegada 23:00 del 30 de noviembre hasta el 19 de diciembre, una
+    // presencia de 19 días en la terminal.
+    const matches = comparar([aterrizaEnCasa], [
+      { id: "f1", username: "swiftair", base: "MAD", events: swiftair },
+    ]);
+    const participants = matches
+      .flatMap((match) => match.participants)
+      .filter((person) => person.id === "me");
+    participants.forEach((person) => {
+      const horas =
+        (new Date(person.presenceEndedAt) - new Date(person.presenceStartedAt)) / 3600000;
+      expect(horas).toBeLessThan(24 * 2);
+    });
+  });
+
+  it("no genera ni una tarjeta de escala en Madrid", () => {
+    const matches = comparar([aterrizaEnCasa, vuelveAVolar], [
+      { id: "f1", username: "swiftair", base: "MAD", events: swiftair },
+    ]);
+    expect(tarjetasEnMadrid(matches)).toHaveLength(0);
+  });
+
+  it("con las dos programaciones de diciembre tampoco", () => {
+    // La fixture real: Iberia de vacaciones medio mes y Swiftair entrando y
+    // saliendo de Madrid casi a diario. Antes salían siete tarjetas de Madrid.
+    expect(tarjetasEnMadrid(comparar())).toHaveLength(0);
+  });
+
+  it("la escala de verdad en un aeropuerto que no es la base sigue saliendo", () => {
+    // CDG el 29 de diciembre: eso sí es coincidir de paso. La regla de la base
+    // no puede llevarse por delante lo que funciona.
+    const enCdg = comparar().filter((match) => match.airportIata === "CDG");
+    expect(enCdg.length).toBeGreaterThan(0);
+  });
+
+  it("quien llega a su base y sigue volando sí está de paso", () => {
+    // Conexión en casa: aterriza y despega otra vez. Eso es una escala de
+    // verdad, y no puede desaparecer con la regla del aterrizaje en la base.
+    const conexion = {
+      id: "conexion",
+      day: 10,
+      month: 12,
+      year: 2026,
+      label: "MAD-BCN",
+      flightNumber: "IB4000",
+      type: "duty",
+      startsAt: "2026-12-10T08:00:00.000Z",
+      endsAt: "2026-12-10T10:00:00.000Z",
+      legs: [
+        {
+          sequence: 1,
+          flightNumber: "IB4000",
+          originIata: "MAD",
+          destinationIata: "BCN",
+          departureAt: "2026-12-10T08:00:00.000Z",
+          arrivalAt: "2026-12-10T10:00:00.000Z",
+        },
+      ],
+    };
+    // El otro pasa por BCN justo en ese rato, y su base no es BCN.
+    const dePaso = {
+      id: "paso",
+      day: 10,
+      month: 12,
+      year: 2026,
+      label: "LIS-BCN",
+      flightNumber: "TP5000",
+      type: "duty",
+      startsAt: "2026-12-10T08:30:00.000Z",
+      endsAt: "2026-12-10T10:30:00.000Z",
+      legs: [
+        {
+          sequence: 1,
+          flightNumber: "TP5000",
+          originIata: "LIS",
+          destinationIata: "BCN",
+          departureAt: "2026-12-10T08:30:00.000Z",
+          arrivalAt: "2026-12-10T10:30:00.000Z",
+        },
+      ],
+    };
+    const matches = comparar([conexion], [
+      { id: "f1", username: "otro", base: "LIS", events: [dePaso] },
+    ]);
+    const bcn = matches.filter((match) => match.airportIata === "BCN");
+    expect(bcn.length).toBeGreaterThan(0);
+  });
+});
+
 describe("noches que cruzan el fin de mes", () => {
   // Un vuelo que llega a las 00:30 del día 1 y otro que ya estaba allí: la
   // coincidencia ocurre de madrugada, ya en enero. Antes se cortaba en
