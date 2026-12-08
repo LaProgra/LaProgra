@@ -495,6 +495,51 @@ describe("ratos libres en común", () => {
     expect(matches.filter((match) => match.locationType === "freetime")).toHaveLength(0);
   });
 
+  it("el rato libre del día 2 acaba en la firma, no en el despegue", () => {
+    // Swiftair firma en Madrid a las 14:05 y despega a las 14:50. Esos 45
+    // minutos se pasan en el aeropuerto, así que el rato libre acaba en la
+    // firma. Éste era el fin equivocado: la tarjeta decía «hasta las 14:50».
+    // La firma solo viene en el iCal de Swiftair; el CSV de programación no
+    // la trae, así que este caso no se puede comprobar con el fixture.
+    const texto = fs.readFileSync(
+      path.join(__dirname, "fixtures", "swiftair_nov_dic.csv"),
+      "utf8",
+    );
+    // El fixture recortado es iCal: se comprueba con el importador de iCal.
+    expect(texto).toContain("BEGIN:VCALENDAR");
+    const eventos = Object.values(importSwiftairSchedule(texto).events || {}).flat();
+    const matches = comparar([], [
+      { id: "f1", username: "swiftair", base: "MAD", events: eventos },
+    ]);
+    const [rato] = ratosDelDia(matches, 2);
+    const [slot] = rato.freeSlots;
+    expect(new Date(slot.endAt).toISOString()).toBe("2026-12-02T13:05:00.000Z");
+  });
+
+  it("con tres amistades el modo «todos» no se lleva por delante los ratos", () => {
+    // Un rato libre sale de cruzar las agendas: si una persona no estuviera,
+    // el hueco no existiría. Pedirles además «que estén todos» borraba todos
+    // los ratos en cuanto había una tercera amistad seleccionada.
+    const amigos = [
+      { id: "f1", username: "swiftair", base: "MAD", events: [vueloDelDia2] },
+      { id: "f2", username: "tercera", base: "MAD", events: [] },
+    ];
+    const conTodos = comparar([], amigos, { mode: "all" });
+    const conAlguno = comparar([], amigos, { mode: "any" });
+    expect(ratosDelDia(conTodos, 2).length).toBeGreaterThan(0);
+    expect(ratosDelDia(conTodos, 2).length).toBe(ratosDelDia(conAlguno, 2).length);
+  });
+
+  it("la noche en casa cuenta como rato libre aunque haya vuelo al día siguiente", () => {
+    // El 24 Swiftair vuelve a casa a las 15:00 y hasta el día siguiente no
+    // vuelve a volar; el 19 Pedro aterriza en Madrid a las 19:10. Antes la
+    // espera en el aeropuerto se estiraba hasta el despegue del día siguiente
+    // y se comía la noche en casa.
+    const matches = comparar();
+    expect(ratosDelDia(matches, 24).length).toBeGreaterThan(0);
+    expect(ratosDelDia(matches, 19).length).toBeGreaterThan(0);
+  });
+
   it("con las dos programaciones reales el día 2 está y los días libres siguen", () => {
     const matches = comparar();
     expect(ratosDelDia(matches, 2).length).toBeGreaterThan(0);
