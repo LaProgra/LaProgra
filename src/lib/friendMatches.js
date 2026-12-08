@@ -31,6 +31,9 @@ export const MATCH_CATEGORIES = {
   airport: "Escala",
   city: "En ciudad",
   dayoff: "Día libre",
+  // Un rato libre en común: ni el día entero (eso es `dayoff`) ni una escala.
+  // Es el día 2 de diciembre: uno libra y el otro vuela a media tarde.
+  freetime: "Rato libre",
 };
 
 // Cuánto solape hace falta para considerar que dos personas coinciden.
@@ -59,6 +62,23 @@ const cityKeyOf = (iata) =>
 
 const eventKeyOf = (event) =>
   event?.id || `${event?.year}-${event?.month}-${event?.day}-${event?.label || "event"}`;
+
+/* Intersección de varias listas de tramos ordenados por inicio. */
+function intersect(lists) {
+  return lists.reduce((acc, list) => {
+    const next = [];
+    let i = 0;
+    let j = 0;
+    while (i < acc.length && j < list.length) {
+      const startAt = Math.max(acc[i].startAt, list[j].startAt);
+      const endAt = Math.min(acc[i].endAt, list[j].endAt);
+      if (endAt > startAt) next.push({ startAt, endAt });
+      if (acc[i].endAt < list[j].endAt) i += 1;
+      else j += 1;
+    }
+    return next;
+  });
+}
 
 const overlaps = (left, right) =>
   Math.min(left.endAt, right.endAt) > Math.max(left.startAt, right.startAt);
@@ -185,41 +205,137 @@ function airportPresences(user, periodStart, periodEnd) {
 }
 
 /**
- * Días en los que una persona no trabaja.
+ * Huecos libres de cada día del mes.
  *
- * Se recorre el mes entero, no solo los días con eventos: un día sin nada
- * programado también es libre. El día se calcula en la zona del calendario,
- * que es la que ve el usuario.
+ * Un día libre entero es solo el caso fácil. Lo que de verdad se comparte es
+ * un rato: el día 2 de diciembre una persona libra entera y la otra vuela
+ * MAD-LIS de 14:50 a 16:15, así que comparten la mañana y la tarde-noche. El
+ * criterio anterior era todo-o-nada —basta un vuelo para tachar el día
+ * entero— y por eso ese día no salía nada.
  *
- * @returns {Map<number, { day: number, events: object[] }>} día -> eventos de ese día
+ * Se devuelve, por día, la lista de huecos en los que la persona no trabaja.
+ * Si el día está entero libre, un único hueco de 00:00 a 24:00.
+ *
+ * @returns {Map<number, Array<{ startAt: number, endAt: number }>>}
  */
-function freeDaysOf(user, year, month, timeZone) {
+function freeSlotsOf(user, year, month, timeZone) {
   const daysInMonth = new Date(year, month, 0).getDate();
-  const trabajados = new Set();
+  const busyByDay = new Map();
 
   (user.events || []).forEach((event) => {
     if (!isWorkEvent(event)) return;
-    // Un evento puede cruzar de día: se marca cada día que toca.
-    const dates = [];
-    if (event.startsAt) {
-      dates.push(getDateInTimeZone(timeZone, event.startsAt));
-      if (event.endsAt) {
-        // El final es exclusivo: un evento que acaba a las 00:00 no trabaja el
-        // día siguiente.
-        dates.push(getDateInTimeZone(timeZone, new Date(new Date(event.endsAt).getTime() - 1)));
+    // Un día sin horas (un descanso mal marcado, un evento de solo `day`) no
+    // dice cuándo ocupa: se trata como el día entero, que es lo conservador.
+    if (!event.startsAt) {
+      const day = Number(event.day);
+      if (Number.isFinite(day)) {
+        busyByDay.set(day, [{ startAt: -Infinity, endAt: Infinity }]);
       }
-    } else if (event.year && event.month && event.day) {
-      dates.push({ year: event.year, month: event.month, day: event.day });
+      return;
     }
-    dates.forEach(({ year: y, month: m, day: d }) => {
-      if (y === year && m === month) trabajados.add(d);
-    });
+    let cursor = new Date(event.startsAt).getTime();
+    const end = event.endsAt ? new Date(event.endsAt).getTime() : cursor;
+    // Un evento que cruza la medianoche ocupa los dos días: se parte por día
+    // del calendario en vez de asignarlo entero al de inicio.
+    const lastMoment = end > cursor ? end : cursor + 1;
+    while (cursor < lastMoment) {
+      const { year: y, month: m, day: d } = getDateInTimeZone(timeZone, cursor);
+      if (y === year && m === month) {
+        const dayStart = new Date(
+          zonedDateTimeToUtc({ year: y, month: m, day: d }, "00:00", timeZone),
+        ).getTime();
+        const dayEnd = new Date(
+          zonedDateTimeToUtc(
+            { year: y, month: m, day: d + 1 },
+            "00:00",
+            timeZone,
+          ),
+        ).getTime();
+        const from = Math.max(cursor, dayStart);
+        const to = Math.min(lastMoment, dayEnd);
+        if (to > from) {
+          if (!busyByDay.has(d)) busyByDay.set(d, []);
+          busyByDay.get(d).push({ startAt: from, endAt: to });
+        }
+        cursor = dayEnd;
+      } else {
+        // Fuera del mes: se avanza al principio del siguiente día.
+        const {
+          year: y2,
+          month: m2,
+          day: d2,
+        } = getDateInTimeZone(timeZone, cursor);
+        cursor = new Date(
+          zonedDateTimeToUtc(
+            { year: y2, month: m2, day: d2 + 1 },
+            "00:00",
+            timeZone,
+          ),
+        ).getTime();
+      }
+    }
   });
 
-  const libres = new Map();
+  const slots = new Map();
   for (let day = 1; day <= daysInMonth; day += 1) {
-    if (!trabajados.has(day)) libres.set(day, []);
+    const dayStart = new Date(
+      zonedDateTimeToUtc({ year, month, day }, "00:00", timeZone),
+    ).getTime();
+    const dayEnd = new Date(
+      zonedDateTimeToUtc({ year, month, day: day + 1 }, "00:00", timeZone),
+    ).getTime();
+    const busy = (busyByDay.get(day) || [])
+      .map((span) => ({
+        startAt: Math.max(span.startAt, dayStart),
+        endAt: Math.min(span.endAt, dayEnd),
+      }))
+      .filter((span) => span.endAt > span.startAt)
+      .sort((left, right) => left.startAt - right.startAt);
+
+    const free = [];
+    let cursor = dayStart;
+    busy.forEach((span) => {
+      if (span.startAt > cursor)
+        free.push({ startAt: cursor, endAt: span.startAt });
+      cursor = Math.max(cursor, span.endAt);
+    });
+    if (cursor < dayEnd) free.push({ startAt: cursor, endAt: dayEnd });
+    slots.set(day, free);
   }
+  return slots;
+}
+
+/**
+ * Días en los que una persona no trabaja **nada**: el caso de 24 h libres.
+ *
+ * Para saber si comparten un rato aunque uno vuele, se usan los huecos de
+ * `freeSlotsOf`; esto se queda para la tarjeta de día libre completo, que es
+ * la que no tiene horas que enseñar.
+ *
+ * @returns {Map<number, object[]>} día -> eventos de descanso de ese día
+ */
+function freeDaysOf(user, year, month, timeZone) {
+  const slots = freeSlotsOf(user, year, month, timeZone);
+
+  // Un día con un solo hueco que empieza a las 00:00 y acaba a las 24:00 está
+  // entero libre.
+  const libres = new Map();
+  slots.forEach((gaps, day) => {
+    const dayStart = new Date(
+      zonedDateTimeToUtc({ year, month, day }, "00:00", timeZone),
+    ).getTime();
+    const dayEnd = new Date(
+      zonedDateTimeToUtc({ year, month, day: day + 1 }, "00:00", timeZone),
+    ).getTime();
+    if (
+      gaps.length === 1 &&
+      gaps[0].startAt <= dayStart &&
+      gaps[0].endAt >= dayEnd
+    ) {
+      libres.set(day, []);
+    }
+  });
+
   // Se adjuntan los eventos del día que no son de trabajo, para poder decir
   // "libre (vacaciones)" en vez de un número pelado.
   (user.events || []).forEach((event) => {
@@ -447,6 +563,136 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
     });
   });
 
+  // ── Ratos libres en común ──
+  // El día entero libre es el caso fácil. Pero el día 2 de diciembre una
+  // persona libra entera y la otra vuela 14:50→16:15: comparten la mañana y la
+  // tarde-noche. Eso no salía en ninguna parte porque el día se tachaba entero
+  // en cuanto había un vuelo.
+  //
+  // Se compara por día y para todas las personas a la vez: si tres libran el
+  // mismo rato es un hueco con tres personas, no tres huecos.
+  // Un rato libre en común solo es noticia si **lo corta el trabajo** de
+  // alguien. Si nadie trabaja ese día en todo el rato, los dos están libres
+  // todo el día y eso ya lo cuenta la tarjeta de día libre (o el calendario).
+  //
+  // Con el criterio anterior («comparte casi todo lo que tiene libre»), el día
+  // 2 de diciembre desaparecía: el que libra entero solo comparte el 61 % del
+  // día de quien vuela, y 61 % no llegaba al 80 %. La pregunta correcta no es
+  // qué fracción comparten, sino si hay una barrera de trabajo en medio.
+  const MIN_FREE_TOGETHER_MINUTES = 120;
+  const daysInMonth = new Date(year, month, 0).getDate();
+  if (people.length >= 2) {
+    const slotsByUser = new Map(
+      people.map((person) => [
+        person.user.id,
+        freeSlotsOf(person.user, year, month, timeZone),
+      ]),
+    );
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const common = intersect(
+        people.map((person) => slotsByUser.get(person.user.id).get(day) || []),
+      );
+      const dayStart = new Date(
+        zonedDateTimeToUtc({ year, month, day }, "00:00", timeZone),
+      ).getTime();
+      const dayEnd = new Date(
+        zonedDateTimeToUtc({ year, month, day: day + 1 }, "00:00", timeZone),
+      ).getTime();
+      // Un rato libre en común solo cuenta si es un rato, no un hueco de diez
+      // minutos, y si no es el día entero (eso ya lo cuenta la tarjeta de día
+      // libre completo, con su etiqueta de vacaciones). Y solo si de verdad se
+      // comparte casi todo lo que uno de los dos tiene libre: el rato que le
+      // sobra a quien también libraba por la mañana no es una coincidencia.
+      const relevantes = common
+        .map((gap) => ({
+          startAt: Math.max(gap.startAt, dayStart),
+          endAt: Math.min(gap.endAt, dayEnd),
+        }))
+        .filter((gap) => {
+          const minutos = Math.round((gap.endAt - gap.startAt) / 60000);
+          if (minutos < MIN_FREE_TOGETHER_MINUTES) return false;
+          const esTodoElDia = gap.startAt <= dayStart && gap.endAt >= dayEnd;
+          // Nadie trabaja en todo el rato: o es el día entero (tarjeta de día
+          // libre) o es un día vacío.
+          if (esTodoElDia) return false;
+          // ¿El rato lo corta el trabajo de alguien? Si no, no hay nada que
+          // contar: los huecos libres de cada uno simplemente se solapan.
+          return people.some(({ user }) => {
+            const propios = slotsByUser.get(user.id).get(day) || [];
+            const librePropio = propios.some(
+              (own) => own.startAt <= gap.startAt && own.endAt >= gap.endAt,
+            );
+            return !librePropio || propios.length > 1;
+          });
+        });
+      if (!relevantes.length) continue;
+
+      const descansos = people.flatMap(({ user }) =>
+        (user.events || []).filter(
+          (event) => !isWorkEvent(event) && Number(event.day) === day,
+        ),
+      );
+      const labels = [
+        ...new Set(
+          descansos
+            .map((event) => String(event.label || "").trim())
+            .filter(Boolean),
+        ),
+      ];
+
+      // Una tarjeta por día con todos sus ratos dentro. El día 2 de diciembre
+      // tiene dos (la mañana y la tarde-noche): una tarjeta con los dos, no
+      // dos tarjetas sueltas que parecen dos días distintos.
+      matches.push({
+        type: "shared_free_time",
+        locationType: "freetime",
+        confidence: REAL_CONFIDENCE,
+        // Fecha local del día, no el ISO cortado: en Madrid el día 5 empieza a
+        // las 23:00 UTC del 4.
+        localDate: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+        airportIata: null,
+        airportCity: null,
+        city: null,
+        day,
+        labels,
+        // La ventana de la tarjeta va del primer rato al último; la duración
+        // es la suma de los ratos, no el hueco entre ellos (que incluye el
+        // vuelo que los separa).
+        startedAt: new Date(relevantes[0].startAt).toISOString(),
+        endedAt: new Date(
+          relevantes[relevantes.length - 1].endAt,
+        ).toISOString(),
+        distanceMinutes: relevantes.reduce(
+          (total, gap) => total + Math.round((gap.endAt - gap.startAt) / 60000),
+          0,
+        ),
+        freeSlots: relevantes.map((gap) => ({
+          startAt: new Date(gap.startAt).toISOString(),
+          endAt: new Date(gap.endAt).toISOString(),
+        })),
+        participants: people.map(({ user }) => ({
+          id: user.id,
+          username: user.username,
+          role: "free",
+          event:
+            (user.events || []).find(
+              (event) => !isWorkEvent(event) && Number(event.day) === day,
+            ) || null,
+          at: new Date(relevantes[0].startAt).toISOString(),
+          presenceStartedAt: new Date(relevantes[0].startAt).toISOString(),
+          presenceEndedAt: new Date(
+            relevantes[relevantes.length - 1].endAt,
+          ).toISOString(),
+          continuedIntoMatch: false,
+          flightNumber: "",
+          route: "",
+        })),
+        users: people.map(({ user }) => user),
+        events: descansos,
+      });
+    }
+  }
+
   // ── En vuelo: mismo número, mismo origen, mismo destino y mismo día ──
   const flightGroups = new Map();
   people.forEach(({ user }) => {
@@ -559,7 +805,7 @@ export function groupFriendMatches(matches) {
           ? match.city
           : locationType === "flight"
             ? match.flightNumber
-            : locationType === "dayoff"
+            : locationType === "dayoff" || locationType === "freetime"
               ? `day-${match.day}`
               : "unknown";
     const date = match.localDate || match.startedAt.slice(0, 10);

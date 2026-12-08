@@ -29,10 +29,11 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // compareView importa scheduleService, que crea el cliente de Supabase al
 // cargarse. Se le dan credenciales de mentira: de Supabase no se usa nada aquí.
 let buildMarkers;
+let formatDateTime;
 beforeAll(async () => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://test.supabase.co");
   vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "test-key");
-  ({ buildMarkers } = await import("../compareView.jsx"));
+  ({ buildMarkers, formatDateTime } = await import("../compareView.jsx"));
 });
 
 const grupo = (overrides) => ({
@@ -73,5 +74,30 @@ describe("las galletas dicen de qué son", () => {
   it("un día libre sigue siendo un día libre y no se llama escala", () => {
     const [libre] = buildMarkers([grupo({ locationType: "dayoff" })]);
     expect(libre.kind).toBe("dayoff");
+  });
+});
+
+describe("las horas se leen en la zona del calendario", () => {
+  it("medianoche de Madrid no se enseña como las 23:00 del día anterior", () => {
+    // El fallo de fondo del día 2 de diciembre: el formateador usaba la zona
+    // del navegador. En un navegador en UTC, el inicio del día (23:00Z del día
+    // anterior) salía como «1 dic, 23:00» y el final del rato como «13:50»,
+    // mezclando dos escalas en la misma tarjeta.
+    const inicioDelDia2 = "2026-12-01T23:00:00.000Z";
+    expect(formatDateTime(inicioDelDia2, "Europe/Madrid")).toContain("2 dic");
+    expect(formatDateTime(inicioDelDia2, "Europe/Madrid")).toContain("00:00");
+  });
+
+  it("sin zona explícita se usa la del navegador, no se inventa una", () => {
+    // No se rompe lo que ya usaba el formateador en el resto de la app.
+    const valor = "2026-12-01T23:00:00.000Z";
+    expect(formatDateTime(valor)).toBe(
+      new Intl.DateTimeFormat("es-ES", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(new Date(valor)),
+    );
   });
 });
