@@ -30,10 +30,11 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // cargarse. Se le dan credenciales de mentira: de Supabase no se usa nada aquí.
 let buildMarkers;
 let formatDateTime;
+let KIND_STYLES;
 beforeAll(async () => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://test.supabase.co");
   vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "test-key");
-  ({ buildMarkers, formatDateTime } = await import("../compareView.jsx"));
+  ({ buildMarkers, formatDateTime, KIND_STYLES } = await import("../compareView.jsx"));
 });
 
 const grupo = (overrides) => ({
@@ -74,6 +75,22 @@ describe("las galletas dicen de qué son", () => {
   it("un día libre sigue siendo un día libre y no se llama escala", () => {
     const [libre] = buildMarkers([grupo({ locationType: "dayoff" })]);
     expect(libre.kind).toBe("dayoff");
+  });
+
+  it("cada tipo tiene su color, y «Rato libre» no es verde como el día libre", () => {
+    // La leyenda distingue cinco tipos; la galleta solo lleva fecha, icono y
+    // color. Si dos tipos comparten color, la galleta deja de informar.
+    expect(KIND_STYLES.dayoff.idle).toContain("emerald");
+    expect(KIND_STYLES.freetime.idle).toContain("orange");
+    expect(KIND_STYLES.airport.idle).toContain("red");
+    expect(KIND_STYLES.flight.idle).toContain("violet");
+    // En ciudad queda neutro a propósito: está por decidir qué hacer con él.
+    expect(KIND_STYLES.city.idle).toContain("slate");
+    // Y ningún par comparte el mismo color.
+    const colores = ["flight", "airport", "city", "dayoff", "freetime"].map(
+      (kind) => KIND_STYLES[kind].idle,
+    );
+    expect(new Set(colores).size).toBe(colores.length);
   });
 });
 

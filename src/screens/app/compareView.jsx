@@ -198,12 +198,17 @@ const kindOf = (item) =>
  * Las galletas de la lista usaban solo `flight` y `city`, así que todo lo
  * demás —días libres incluidos— caía en el azul de «Escala» con una torre de
  * control. La leyenda decía una cosa y las galletas otra. */
-const KIND_STYLES = {
+export const KIND_STYLES = {
+  // En vuelo: violeta. Compartir un vuelo es raro y bueno.
   flight: { icon: Plane, active: "bg-violet-600 text-white", idle: "bg-violet-50 text-violet-700 dark:bg-violet-950/25 dark:text-violet-300" },
-  city: { icon: House, active: "bg-amber-600 text-white", idle: "bg-amber-50 text-amber-800 dark:bg-amber-950/25 dark:text-amber-200" },
+  // Escala: rojo. Estar de paso en el mismo aeropuerto exige correr.
+  airport: { icon: TowerControl, active: "bg-red-600 text-white", idle: "bg-red-50 text-red-700 dark:bg-red-950/25 dark:text-red-300" },
+  // En ciudad: gris azulado. Ni bueno ni malo, y es el que falta por decidir.
+  city: { icon: House, active: "bg-slate-600 text-white", idle: "bg-slate-100 text-slate-700 dark:bg-slate-800/60 dark:text-slate-300" },
+  // Día libre: verde. Lo que de verdad se busca.
   dayoff: { icon: Sun, active: "bg-emerald-600 text-white", idle: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/25 dark:text-emerald-300" },
-  freetime: { icon: Sun, active: "bg-emerald-600 text-white", idle: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/25 dark:text-emerald-300" },
-  airport: { icon: TowerControl, active: "bg-blue-600 text-white", idle: "bg-blue-50 text-blue-700 dark:bg-blue-950/25 dark:text-blue-300" },
+  // Rato libre: naranja. Parecido al día libre, pero es un hueco entre vuelos.
+  freetime: { icon: Sun, active: "bg-orange-500 text-white", idle: "bg-orange-50 text-orange-700 dark:bg-orange-950/25 dark:text-orange-300" },
 };
 
 /* ───────────── Piezas pequeñas ───────────── */
@@ -296,10 +301,10 @@ function MonthSelector({ monthLabel, onPrevious, onNext }) {
 function Legend({ kinds }) {
   const items = [
     { kind: "flight", icon: Plane, label: MATCH_CATEGORIES.flight, tone: "text-violet-600 dark:text-violet-300" },
-    { kind: "airport", icon: TowerControl, label: MATCH_CATEGORIES.airport, tone: "text-blue-600 dark:text-blue-300" },
-    { kind: "city", icon: House, label: MATCH_CATEGORIES.city, tone: "text-amber-600 dark:text-amber-300" },
+    { kind: "airport", icon: TowerControl, label: MATCH_CATEGORIES.airport, tone: "text-red-600 dark:text-red-400" },
+    { kind: "city", icon: House, label: MATCH_CATEGORIES.city, tone: "text-slate-500 dark:text-slate-400" },
     { kind: "dayoff", icon: Sun, label: MATCH_CATEGORIES.dayoff, tone: "text-emerald-600 dark:text-emerald-300" },
-    { kind: "freetime", icon: Sun, label: MATCH_CATEGORIES.freetime, tone: "text-emerald-600 dark:text-emerald-300" },
+    { kind: "freetime", icon: Sun, label: MATCH_CATEGORIES.freetime, tone: "text-orange-600 dark:text-orange-400" },
   ].filter((item) => kinds.has(item.kind));
   if (!items.length) return null;
   return (
@@ -1310,13 +1315,9 @@ function CompareBody({
                           >
                             <Icon size={13} aria-hidden="true" />
                             {marker.label}
-                            <span className="font-normal opacity-80">
-                              {marker.kind === "dayoff"
-                                ? MATCH_CATEGORIES.dayoff
-                                : marker.count > 1
-                                  ? `${MATCH_CATEGORIES[kind]} · ${marker.count}`
-                                  : MATCH_CATEGORIES[kind]}
-                            </span>
+                            {marker.count > 1 && (
+                              <span className="font-normal opacity-80">· {marker.count}</span>
+                            )}
                           </button>
                         );
                       })}
