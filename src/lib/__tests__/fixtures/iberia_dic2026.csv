@@ -1,0 +1,306 @@
+"Asunto","Fecha de comienzo","Comienzo","Fecha de finalización","Finalización","Todo el día","Reminder on/off","Reminder Date","Reminder Time","Meeting Organizer","Required Attendees","Optional Attendees","Recursos de la reunión","Billing Information","Categories","Description","Location","Mileage","Priority","Private","Sensitivity","Show time as"
+"VA - VACACIONES","01/12/2026","00:00","01/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","02/12/2026","00:00","02/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","03/12/2026","00:00","03/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","04/12/2026","00:00","04/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","05/12/2026","00:00","05/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","06/12/2026","00:00","06/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","07/12/2026","00:00","07/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","08/12/2026","00:00","08/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","09/12/2026","00:00","09/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","10/12/2026","00:00","10/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","11/12/2026","00:00","11/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","12/12/2026","00:00","12/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","13/12/2026","00:00","13/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","14/12/2026","00:00","14/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"VA - VACACIONES","15/12/2026","00:00","15/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"XA - DIA LIBRE PENDIENTE","16/12/2026","00:01","16/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"Firma 06:45 Pairing 3577","19/12/2026","06:45","19/12/2026","08:00","Falso","Falso",,,,,,,,,,,"","Normal","Falso","Normal","2"
+"IB969  MAD0700-RVN1155 / 320 +O","19/12/2026","08:00","19/12/2026","12:55","Falso","Verdadero","18/12/2026","18:45",,,,,,,"
+TECNICOS
+--------
+CT->I3 046395 MOLINA FERNANDEZ              , JAVIER
+TCP
+---
+015568 NONAME,NONAME
+018429 NONAME,NONAME
+026056 NONAME,NONAME
+026061 NONAME,NONAME
+979608 NONAME,NONAME
+---
+Comida de Tripulacion embarcada
+","",,"Normal","Falso","Normal","2"
+"IB970  RVN1255-MAD1810 / 320 ","19/12/2026","13:55","19/12/2026","19:10","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->I3 046395 MOLINA FERNANDEZ              , JAVIER
+TCP
+---
+015568 NONAME,NONAME
+018429 NONAME,NONAME
+026056 NONAME,NONAME
+026061 NONAME,NONAME
+979608 NONAME,NONAME
+---
+","",,"Normal","Falso","Normal","2"
+"Firma 06:25 Pairing 3496","21/12/2026","06:25","21/12/2026","07:40","Falso","Falso",,,,,,,,,,,"","Normal","Falso","Normal","2"
+"IB781  MAD0640-BER0945 / 320 ","21/12/2026","07:40","21/12/2026","10:45","Falso","Verdadero","20/12/2026","18:25",,,,,,,"
+TECNICOS
+--------
+CT->E  392862 PEREZ RICO                    , NESTOR
+TCP
+---
+025934 NONAME,NONAME
+029255 NONAME,NONAME
+031052 NONAME,NONAME
+747736 NONAME,NONAME
+---
+","",,"Normal","Falso","Normal","2"
+"IB788  BER0600-MAD0915 / 320 ","22/12/2026","07:00","22/12/2026","10:15","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  392862 PEREZ RICO                    , NESTOR
+TCP
+---
+025934 NONAME,NONAME
+029255 NONAME,NONAME
+031052 NONAME,NONAME
+747736 NONAME,NONAME
+---
+","",,"Normal","Falso","Normal","2"
+"IB673  MAD1025-MXP1240 / 320 +O","22/12/2026","11:25","22/12/2026","13:40","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  392862 PEREZ RICO                    , NESTOR
+TCP
+---
+025934 NONAME,NONAME
+029255 NONAME,NONAME
+031052 NONAME,NONAME
+747736 NONAME,NONAME
+---
+Comida de Tripulacion embarcada
+","",,"Normal","Falso","Normal","2"
+"IB674  MXP1325-MAD1545 / 320 ","22/12/2026","14:25","22/12/2026","16:45","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  392862 PEREZ RICO                    , NESTOR
+TCP
+---
+025934 NONAME,NONAME
+029255 NONAME,NONAME
+031052 NONAME,NONAME
+747736 NONAME,NONAME
+---
+","",,"Normal","Falso","Normal","2"
+"X - DIA LIBRE","23/12/2026","00:01","24/12/2026","23:59","Verdadero","Falso",,,,,,,,,,,"Normal","Falso","Normal","2"
+"Firma 13:55 Pairing 2976","25/12/2026","13:55","25/12/2026","14:55","Falso","Falso",,,,,,,,,,,"","Normal","Falso","Normal","2"
+"IB415  MAD1355-BCN1515 / 320 A+","25/12/2026","14:55","25/12/2026","16:15","Falso","Verdadero","25/12/2026","10:55",,,,,,,"
+TECNICOS
+--------
+CT->E  458290 CABELLO CARMENA               , ALFONSO
+TCP
+---
+017875 NONAME,NONAME
+029441 NONAME,NONAME
+031068 NONAME,NONAME
+357291 NONAME,NONAME
+---
+Comida en Aeropuerto antes del vuelo
+","",,"Normal","Falso","Normal","2"
+"IB418  BCN1700-MAD1825 / 320 ","25/12/2026","18:00","25/12/2026","19:25","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  458290 CABELLO CARMENA               , ALFONSO
+TCP
+---
+017875 NONAME,NONAME
+029441 NONAME,NONAME
+031068 NONAME,NONAME
+357291 NONAME,NONAME
+---
+","",,"Normal","Falso","Normal","2"
+"IB621  MAD1920-GVA2120 / 320 H+","25/12/2026","20:20","25/12/2026","22:20","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  458290 CABELLO CARMENA               , ALFONSO
+TCP
+---
+017875 NONAME,NONAME
+029441 NONAME,NONAME
+031068 NONAME,NONAME
+357291 NONAME,NONAME
+---
+Comida en Hotel despues del vuelo
+","",,"Normal","Falso","Normal","2"
+"IB614  GVA1135-MAD1340 / 320 +O","26/12/2026","12:35","26/12/2026","14:40","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  458290 CABELLO CARMENA               , ALFONSO
+TCP
+---
+017875 NONAME,NONAME
+029441 NONAME,NONAME
+031068 NONAME,NONAME
+357291 NONAME,NONAME
+---
+Comida de Tripulacion embarcada
+","",,"Normal","Falso","Normal","2"
+"IB459  MAD1445-LCG1605 / 320 ","26/12/2026","15:45","26/12/2026","17:05","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  458290 CABELLO CARMENA               , ALFONSO
+TCP
+---
+017875 NONAME,NONAME
+029441 NONAME,NONAME
+031068 NONAME,NONAME
+357291 NONAME,NONAME
+---
+","",,"Normal","Falso","Normal","2"
+"IB460  LCG1645-MAD1805 / 320 ","26/12/2026","17:45","26/12/2026","19:05","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  458290 CABELLO CARMENA               , ALFONSO
+TCP
+---
+017875 NONAME,NONAME
+029441 NONAME,NONAME
+031068 NONAME,NONAME
+357291 NONAME,NONAME
+---
+","",,"Normal","Falso","Normal","2"
+"IB777  MAD1845-HAM2140 / 320 +O","26/12/2026","19:45","26/12/2026","22:40","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  458290 CABELLO CARMENA               , ALFONSO
+TCP
+---
+017875 NONAME,NONAME
+029441 NONAME,NONAME
+031068 NONAME,NONAME
+357291 NONAME,NONAME
+---
+Comida de Tripulacion embarcada
+","",,"Normal","Falso","Normal","2"
+"IB774  HAM1450-MAD1755 / 320 -H","27/12/2026","15:50","27/12/2026","18:55","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  458290 CABELLO CARMENA               , ALFONSO
+TCP
+---
+017875 NONAME,NONAME
+029441 NONAME,NONAME
+031068 NONAME,NONAME
+357291 NONAME,NONAME
+---
+Comida en Hotel antes del vuelo
+","",,"Normal","Falso","Normal","2"
+"IB611  MAD1850-SVQ2005 / 320 +O","27/12/2026","19:50","27/12/2026","21:05","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  458290 CABELLO CARMENA               , ALFONSO
+TCP
+---
+017875 NONAME,NONAME
+029441 NONAME,NONAME
+031068 NONAME,NONAME
+357291 NONAME,NONAME
+---
+Comida de Tripulacion embarcada
+","",,"Normal","Falso","Normal","2"
+"IB612  SVQ2045-MAD2150 / 320 ","27/12/2026","21:45","27/12/2026","22:50","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  458290 CABELLO CARMENA               , ALFONSO
+TCP
+---
+017875 NONAME,NONAME
+029441 NONAME,NONAME
+031068 NONAME,NONAME
+357291 NONAME,NONAME
+---
+","",,"Normal","Falso","Normal","2"
+"Firma 14:45 Pairing 3284","29/12/2026","14:45","29/12/2026","15:45","Falso","Falso",,,,,,,,,,,"","Normal","Falso","Normal","2"
+"IB589  MAD1445-CDG1655 / 32D A+","29/12/2026","15:45","29/12/2026","17:55","Falso","Verdadero","29/12/2026","11:45",,,,,,,"
+TECNICOS
+--------
+CT->E  225083 GONZALEZ CASTILLO             , FRANCISCO JAVIER
+TCP
+---
+015560 NONAME,NONAME
+017478 NONAME,NONAME
+026060 NONAME,NONAME
+029241 NONAME,NONAME
+645385 NONAME,NONAME
+---
+Comida en Aeropuerto antes del vuelo
+","",,"Normal","Falso","Normal","2"
+"IB590  CDG1745-MAD1955 / 32D ","29/12/2026","18:45","29/12/2026","20:55","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  225083 GONZALEZ CASTILLO             , FRANCISCO JAVIER
+TCP
+---
+015560 NONAME,NONAME
+017478 NONAME,NONAME
+026060 NONAME,NONAME
+029241 NONAME,NONAME
+645385 NONAME,NONAME
+---
+","",,"Normal","Falso","Normal","2"
+"IB591  MAD2040-CDG2250 / 32D +O","29/12/2026","21:40","29/12/2026","23:50","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  225083 GONZALEZ CASTILLO             , FRANCISCO JAVIER
+TCP
+---
+015560 NONAME,NONAME
+017478 NONAME,NONAME
+026060 NONAME,NONAME
+029241 NONAME,NONAME
+645385 NONAME,NONAME
+---
+Comida de Tripulacion embarcada
+","",,"Normal","Falso","Normal","2"
+"IB574  ORY1325-MAD1530 / 321 +O","30/12/2026","14:25","30/12/2026","16:30","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  225083 GONZALEZ CASTILLO             , FRANCISCO JAVIER
+TCP
+---
+015560 NONAME,NONAME
+017478 NONAME,NONAME
+026060 NONAME,NONAME
+029241 NONAME,NONAME
+645385 NONAME,NONAME
+---
+Comida de Tripulacion embarcada
+","",,"Normal","Falso","Normal","2"
+"IB581  MAD1705-ORY1905 / 32D +O","30/12/2026","18:05","30/12/2026","20:05","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  225083 GONZALEZ CASTILLO             , FRANCISCO JAVIER
+TCP
+---
+015560 NONAME,NONAME
+017478 NONAME,NONAME
+026060 NONAME,NONAME
+029241 NONAME,NONAME
+645385 NONAME,NONAME
+---
+Comida de Tripulacion embarcada
+","",,"Normal","Falso","Normal","2"
+"IB582  ORY1955-MAD2200 / 32D ","30/12/2026","20:55","30/12/2026","23:00","Falso","Falso",,,,,,,,,"
+TECNICOS
+--------
+CT->E  225083 GONZALEZ CASTILLO             , FRANCISCO JAVIER
+TCP
+---
+015560 NONAME,NONAME
+017478 NONAME,NONAME
+026060 NONAME,NONAME
+029241 NONAME,NONAME
+645385 NONAME,NONAME
+---
+","",,"Normal","Falso","Normal","2"

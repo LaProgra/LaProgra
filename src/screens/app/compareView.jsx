@@ -8,6 +8,7 @@ import {
   ChevronRight,
   LoaderCircle,
   House,
+  MapPin,
   MoreHorizontal,
   Plane,
   Plus,
@@ -93,6 +94,7 @@ const labels = {
   same_flight: "Misma tripulación en vuelo",
   operational_airport: "Coincidencia durante una escala",
   city_overlap: "Coincidencia en la ciudad",
+  shared_day_off: "Día libre en común",
 };
 
 /* Una paleta única para toda la pantalla: la misma persona tiene el mismo
@@ -170,7 +172,8 @@ const cardClass =
   "rounded-[24px] border border-black/[.07] bg-white p-5 dark:border-white/[.1] dark:bg-[#14171A]";
 
 /* Tipo de coincidencia a partir de su grupo / marcador. */
-const kindOf = (item) => item.flight ? "flight" : item.city ? "city" : "airport";
+const kindOf = (item) =>
+  item.flight ? "flight" : item.city ? "city" : item.dayoff ? "dayoff" : "airport";
 
 /* ───────────── Piezas pequeñas ───────────── */
 
@@ -248,6 +251,7 @@ function Legend({ kinds }) {
     { kind: "flight", icon: Plane, label: MATCH_CATEGORIES.flight, tone: "text-violet-600 dark:text-violet-300" },
     { kind: "airport", icon: TowerControl, label: MATCH_CATEGORIES.airport, tone: "text-blue-600 dark:text-blue-300" },
     { kind: "city", icon: House, label: MATCH_CATEGORIES.city, tone: "text-amber-600 dark:text-amber-300" },
+    { kind: "dayoff", icon: Sun, label: MATCH_CATEGORIES.dayoff, tone: "text-emerald-600 dark:text-emerald-300" },
   ].filter((item) => kinds.has(item.kind));
   if (!items.length) return null;
   return (
@@ -292,6 +296,10 @@ function SkeletonCards() {
 
 /* Cada coincidencia gestiona su propio "expandido", así no se abren todas a la vez. */
 function participantExplanation(person, match) {
+  if (match.locationType === "dayoff") {
+    const label = person.event?.label;
+    return label ? `Libre · ${label}` : "Libre";
+  }
   if (match.locationType === "flight") {
     const flight = person.flightNumber || match.flightNumber || "Vuelo";
     const route = person.route || match.route;
@@ -341,23 +349,41 @@ function UnifiedMatchDetail({ match, colorFor }) {
   );
 }
 
+/* Cómo se llamó al día libre en cada programación ("VA", "L", "X"…). */
+const dayOffLabels = (labels) =>
+  (labels || []).filter(Boolean).filter((value, index, all) => all.indexOf(value) === index);
+
 function UnifiedMatchCard({ group, colorFor }) {
   const inFlight = group.locationType === "flight";
   const inCity = group.locationType === "city";
+  const isDayOff = group.locationType === "dayoff";
   const primaryMatch = group.matches[0];
-  const category = inFlight ? MATCH_CATEGORIES.flight : inCity ? MATCH_CATEGORIES.city : MATCH_CATEGORIES.airport;
-  const Icon = inFlight ? Plane : inCity ? House : TowerControl;
+  const category = inFlight
+    ? MATCH_CATEGORIES.flight
+    : inCity
+      ? MATCH_CATEGORIES.city
+      : isDayOff
+        ? MATCH_CATEGORIES.dayoff
+        : MATCH_CATEGORIES.airport;
+  const Icon = inFlight ? Plane : inCity ? House : isDayOff ? Sun : TowerControl;
   const tone = inFlight
     ? "border-violet-200 bg-violet-50/70 dark:border-violet-900/60 dark:bg-violet-950/25"
     : inCity
       ? "border-amber-200 bg-amber-50/70 dark:border-amber-900/60 dark:bg-amber-950/25"
-      : "border-blue-200/70 bg-blue-50/70 dark:border-blue-900/60 dark:bg-blue-950/25";
+      : isDayOff
+        ? "border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/25"
+        : "border-blue-200/70 bg-blue-50/70 dark:border-blue-900/60 dark:bg-blue-950/25";
   const iconTone = inFlight
     ? "bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200"
     : inCity
       ? "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-200"
-      : "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200";
+      : isDayOff
+        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200"
+        : "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200";
   const people = [...new Map(group.matches.flatMap((match) => match.participants).map((person) => [person.id, person])).values()];
+  // Un día libre ocupa el día entero: decir "dura 24 h" no informa de nada.
+  const showDuration = !isDayOff;
+  const dayLabels = dayOffLabels(group.labels);
   return (
     <article className={"rounded-2xl border p-4 " + tone}>
       <div className="flex items-start gap-3">
@@ -365,16 +391,34 @@ function UnifiedMatchCard({ group, colorFor }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="font-semibold">{formatDateTime(primaryMatch.startedAt)} → {formatDateTime(primaryMatch.endedAt)}</p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                {inCity
-                  ? `Coincidencia en ${primaryMatch.city || "la ciudad"}`
-                  : labels[primaryMatch.type] || category}
+              <p className="font-semibold">
+                {isDayOff
+                  ? formatShortRange(group.date, group.dateEnd)
+                  : `${formatDateTime(primaryMatch.startedAt)} → ${formatDateTime(primaryMatch.endedAt)}`}
               </p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                {isDayOff
+                  ? dayLabels.length
+                    ? `Libres los dos · ${dayLabels.join(" · ")}`
+                    : "Libres los dos"
+                  : inCity
+                    ? `Coincidencia en ${primaryMatch.city || "la ciudad"}${group.airports ? ` (${group.airports.join(" / ")})` : ""}`
+                    : labels[primaryMatch.type] || category}
+              </p>
+              {/* Dos aeropuertos de la misma ciudad es una coincidencia débil:
+                  hay que decirlo, no esconderlo detrás de "en París". */}
+              {group.confidence === "weak" && !isDayOff && (
+                <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-white/[.08] dark:text-slate-300">
+                  <MapPin size={11} />
+                  Aeropuertos distintos: hay que moverse
+                </p>
+              )}
             </div>
-            <span className="inline-flex shrink-0 rounded-full bg-white/70 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-white/[.08] dark:text-slate-200">
-              Dura {formatDuration(primaryMatch.distanceMinutes)}
-            </span>
+            {showDuration && (
+              <span className="inline-flex shrink-0 rounded-full bg-white/70 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-white/[.08] dark:text-slate-200">
+                Dura {formatDuration(primaryMatch.distanceMinutes)}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -728,6 +772,7 @@ function CompareBody({
     key: group.key,
     flight: group.locationType === "flight",
     city: group.locationType === "city",
+    dayoff: group.locationType === "dayoff",
     label: group.matches.length > 1
       ? `${formatShortRange(group.date, group.dateEnd)} · ${group.matches.length}`
       : formatShortRange(group.date, group.dateEnd),

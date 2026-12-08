@@ -1,0 +1,240 @@
+import { describe, expect, it } from "vitest";
+import fs from "fs";
+import path from "path";
+
+import { compareFriendSchedules, groupFriendMatches } from "../friendMatches";
+import { importIberiaSchedule } from "../../importers/iberiaScheduleImporter";
+import { importSwiftairSchedule } from "../../importers/swiftairScheduleImporter";
+
+// Coincidencias con programaciones de verdad.
+//
+// Las dos muestras son de diciembre de 2026: una persona de Iberia con base en
+// Madrid, de vacaciones medio mes, y otra de Swiftair con base en Madrid que
+// vuela casi todos los días por el Mediterráneo y Europa.
+//
+// Antes de este módulo, esa pareja daba nueve "coincidencias", siete de ellas
+// del tipo "los dos estáis en Madrid" — que es lo mismo que decir que ninguno
+// está volando. Estos tests fijan lo que tiene que salir en su lugar.
+
+const fixtures = path.join(__dirname, "fixtures");
+
+function loadEvents(file, importer, options = {}) {
+  const text = fs.readFileSync(path.join(fixtures, file), options.encoding || "utf8");
+  const result = importer(text);
+  return Object.values(result.events || {}).flat();
+}
+
+const iberia = loadEvents("iberia_dic2026.csv", importIberiaSchedule, { encoding: "latin1" });
+const swiftair = loadEvents("swiftair.csv", importSwiftairSchedule);
+
+const PERIODO = { month: 12, year: 2026, timeZone: "Europe/Madrid" };
+
+function comparar(misEventos = iberia, amigos = [{ id: "f1", username: "swiftair", base: "MAD", events: swiftair }], extra = {}) {
+  return compareFriendSchedules(misEventos, amigos, { ...PERIODO, baseIata: "MAD", ...extra });
+}
+
+const deTipo = (matches, tipo) => matches.filter((match) => match.locationType === tipo);
+const dias = (matches) => deTipo(matches, "dayoff").map((match) => match.day).sort((a, b) => a - b);
+
+describe("coincidencias con programaciones reales", () => {
+  it("las dos muestras se importan", () => {
+    expect(iberia.length).toBeGreaterThan(30);
+    expect(swiftair.length).toBeGreaterThan(50);
+  });
+
+  it("no inventa coincidencias por estar los dos en la base", () => {
+    // El fallo gordo del sistema anterior: siete de nueve coincidencias eran
+    // "los dos en Madrid" en días en que uno estaba de vacaciones. Estar en tu
+    // base no es coincidir con nadie.
+    const matches = comparar();
+    const enBase = matches.filter((match) =>
+      match.participants.every((person) => person.role === "base"),
+    );
+    expect(enBase).toHaveLength(0);
+  });
+
+  it("encuentra los días libres que de verdad comparten", () => {
+    // Iberia libra 1-16 y 23-24; Swiftair libra 5, 13, 14, 16, 17, 18, 19, 20,
+    // 21, 22 y 23. La intersección es esta. Los días 19 y 22 no están: Iberia
+    // vuela, aunque Swiftair libre.
+    expect(dias(comparar())).toEqual([5, 13, 14, 16, 17, 18, 20, 23]);
+  });
+
+  it("los días libres llevan su fecha correcta, no la UTC", () => {
+    // En Madrid, el día 5 empieza a las 23:00 UTC del día 4. Cortar el ISO por
+    // ahí adelantaba todas las tarjetas un día.
+    const conDia5 = deTipo(comparar(), "dayoff").find((match) => match.day === 5);
+    expect(conDia5.localDate).toBe("2026-12-05");
+    expect(groupFriendMatches([conDia5])[0].date).toBe("2026-12-05");
+  });
+
+  it("encuentra la escala compartida en CDG el día 29", () => {
+    // Iberia llega a CDG a las 22:50 y Swiftair está allí hasta las 23:16.
+    const cdg = comparar().filter(
+      (match) => match.airportIata === "CDG" && match.startedAt.startsWith("2026-12-29"),
+    );
+    expect(cdg.length).toBeGreaterThan(0);
+    expect(cdg.every((match) => match.confidence === "certain")).toBe(true);
+  });
+
+  it("no cuenta un minuto de solape en la misma ciudad como coincidencia", () => {
+    // El día 30 Iberia está en ORY hasta las 22:00 (hora de Madrid) y Swiftair
+    // llega a CDG a las 22:59. Hay un minuto de solape teórico: no es un café.
+    const dia30 = comparar().filter((match) => match.startedAt.startsWith("2026-12-30"));
+    expect(dia30.filter((match) => match.locationType === "city")).toHaveLength(0);
+  });
+
+  it("los días libres no se comen por el filtro de «todos»", () => {
+    // Con el filtro antiguo, un día libre solo salía si TODOS participaban, y
+    // el 1 de diciembre Iberia libra pero Swiftair vuela: desaparecía.
+    const enModoTodos = comparar(undefined, undefined, { mode: "all" });
+    expect(dias(enModoTodos)).toEqual([5, 13, 14, 16, 17, 18, 20, 23]);
+  });
+});
+
+describe("proximidad y confianza", () => {
+  // El número es único por vuelo: dos números iguales serían el mismo vuelo y
+  // se contarían como "en vuelo", no como escala.
+  const vuelo = (iata, desde, hasta, numero = `IB${iata}`) => ({
+    id: `${numero}-${desde}`,
+    day: 10,
+    month: 12,
+    year: 2026,
+    label: `MAD-${iata}`,
+    flightNumber: numero,
+    type: "duty",
+    startsAt: desde,
+    endsAt: hasta,
+    legs: [
+      {
+        sequence: 1,
+        flightNumber: numero,
+        originIata: "MAD",
+        destinationIata: iata,
+        departureAt: desde,
+        arrivalAt: hasta,
+      },
+    ],
+  });
+
+  it("mismo aeropuerto es una coincidencia fuerte", () => {
+    // Los dos pasan por CDG a la vez.
+    const yo = vuelo("CDG", "2026-12-10T08:00:00Z", "2026-12-10T10:00:00Z", "IB1000");
+    const otro = vuelo("CDG", "2026-12-10T08:30:00Z", "2026-12-10T10:30:00Z", "IB2000");
+    const matches = comparar([yo], [{ id: "f1", username: "otro", events: [otro] }]);
+    const enAeropuerto = deTipo(matches, "airport");
+    expect(enAeropuerto.length).toBeGreaterThan(0);
+    expect(enAeropuerto[0].airportIata).toBe("CDG");
+    expect(enAeropuerto[0].confidence).toBe("certain");
+  });
+
+  it("misma ciudad con otro aeropuerto es débil y dice cuáles son", () => {
+    // Uno en ORY, otro en CDG: es París, pero hay que moverse.
+    const yo = vuelo("ORY", "2026-12-10T08:00:00Z", "2026-12-10T14:00:00Z", "IB1000");
+    const otro = vuelo("CDG", "2026-12-10T09:00:00Z", "2026-12-10T15:00:00Z", "IB2000");
+    const matches = comparar([yo], [{ id: "f1", username: "otro", events: [otro] }]);
+    const enCiudad = deTipo(matches, "city");
+    expect(enCiudad).toHaveLength(1);
+    expect(enCiudad[0].confidence).toBe("weak");
+    expect(enCiudad[0].airports.sort()).toEqual(["CDG", "ORY"]);
+    expect(enCiudad[0].city).toBe("Paris");
+  });
+
+  it("dos aeropuertos de ciudades distintas no coinciden aunque se solapen", () => {
+    const yo = vuelo("ORY", "2026-12-10T08:00:00Z", "2026-12-10T14:00:00Z", "IB1000");
+    const otro = vuelo("LHR", "2026-12-10T09:00:00Z", "2026-12-10T15:00:00Z", "IB2000");
+    const matches = comparar([yo], [{ id: "f1", username: "otro", events: [otro] }]);
+    expect(deTipo(matches, "city")).toHaveLength(0);
+  });
+});
+
+describe("días libres", () => {
+  const descanso = (day, label = "L") => ({
+    id: `rest-${day}`,
+    day,
+    month: 12,
+    year: 2026,
+    label,
+    type: "rest",
+  });
+
+  const trabajar = (day) => ({
+    id: `work-${day}`,
+    day,
+    month: 12,
+    year: 2026,
+    label: "MAD-BCN",
+    flightNumber: "IB1000",
+    type: "duty",
+    startsAt: `2026-12-${String(day).padStart(2, "0")}T08:00:00Z`,
+    endsAt: `2026-12-${String(day).padStart(2, "0")}T10:00:00Z`,
+  });
+
+  it("un día sin nada programado también es libre", () => {
+    // Solo el día 15 tiene eventos de trabajo; el resto del mes está vacío.
+    const matches = comparar([trabajar(15)], [
+      { id: "f1", username: "otro", events: [trabajar(20)] },
+    ]);
+    const libres = dias(matches);
+    expect(libres).toContain(1);
+    expect(libres).toContain(10);
+    expect(libres).not.toContain(15);
+    expect(libres).not.toContain(20);
+  });
+
+  it("un día de descanso declarado se cuenta como libre", () => {
+    const matches = comparar(
+      [descanso(3), trabajar(10)],
+      [{ id: "f1", username: "otro", events: [descanso(3), trabajar(10)] }],
+    );
+    expect(dias(matches)).toContain(3);
+    expect(dias(matches)).not.toContain(10);
+  });
+
+  it("se conserva la etiqueta del importador para poder explicarla", () => {
+    const matches = comparar(
+      [descanso(3, "VA - VACACIONES")],
+      [{ id: "f1", username: "otro", events: [descanso(3)] }],
+    );
+    const libre = deTipo(matches, "dayoff").find((match) => match.day === 3);
+    expect(libre.labels).toContain("VA - VACACIONES");
+  });
+});
+
+describe("agrupado de tarjetas", () => {
+  it("tres personas en el mismo vuelo generan una sola tarjeta", () => {
+    const mismoVuelo = {
+      id: "v1",
+      day: 12,
+      month: 12,
+      year: 2026,
+      label: "MAD-BCN",
+      flightNumber: "IB1000",
+      type: "duty",
+      startsAt: "2026-12-12T08:00:00Z",
+      endsAt: "2026-12-12T09:00:00Z",
+      legs: [
+        {
+          sequence: 1,
+          flightNumber: "IB1000",
+          originIata: "MAD",
+          destinationIata: "BCN",
+          departureAt: "2026-12-12T08:00:00Z",
+          arrivalAt: "2026-12-12T09:00:00Z",
+        },
+      ],
+    };
+    const matches = compareFriendSchedules(
+      [mismoVuelo],
+      [
+        { id: "f1", username: "uno", events: [mismoVuelo] },
+        { id: "f2", username: "dos", events: [mismoVuelo] },
+      ],
+      { ...PERIODO, mode: "all" },
+    );
+    const enVuelo = deTipo(matches, "flight");
+    expect(enVuelo).toHaveLength(1);
+    expect(enVuelo[0].participants).toHaveLength(3);
+    expect(groupFriendMatches(enVuelo)).toHaveLength(1);
+  });
+});
