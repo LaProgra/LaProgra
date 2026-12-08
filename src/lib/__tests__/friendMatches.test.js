@@ -201,6 +201,88 @@ describe("días libres", () => {
   });
 });
 
+describe("noches que cruzan el fin de mes", () => {
+  // Un vuelo que llega a las 00:30 del día 1 y otro que ya estaba allí: la
+  // coincidencia ocurre de madrugada, ya en enero. Antes se cortaba en
+  // `periodEnd` y desaparecía del mes de diciembre.
+
+  const llegaDeNoche = {
+    id: "noche",
+    day: 31,
+    month: 12,
+    year: 2026,
+    label: "MAD-BCN",
+    flightNumber: "IB9",
+    type: "duty",
+    startsAt: "2026-12-31T22:00:00.000Z",
+    endsAt: "2026-12-31T23:30:00.000Z",
+    legs: [
+      {
+        sequence: 1,
+        flightNumber: "IB9",
+        originIata: "MAD",
+        destinationIata: "BCN",
+        departureAt: "2026-12-31T22:00:00.000Z",
+        arrivalAt: "2026-12-31T23:30:00.000Z",
+      },
+    ],
+  };
+
+  const yaEstaAhi = {
+    id: "aqui",
+    day: 30,
+    month: 12,
+    year: 2026,
+    label: "MAD-BCN",
+    flightNumber: "IB8",
+    type: "duty",
+    startsAt: "2026-12-30T10:00:00.000Z",
+    endsAt: "2026-12-30T12:00:00.000Z",
+    legs: [
+      {
+        sequence: 1,
+        flightNumber: "IB8",
+        originIata: "MAD",
+        destinationIata: "BCN",
+        departureAt: "2026-12-30T10:00:00.000Z",
+        arrivalAt: "2026-12-30T12:00:00.000Z",
+      },
+    ],
+  };
+
+  it("detecta la coincidencia aunque su hora caiga en enero", () => {
+    const matches = comparar([llegaDeNoche], [
+      { id: "f1", username: "otro", events: [yaEstaAhi] },
+    ]);
+    const bcn = matches.filter((match) => match.airportIata === "BCN");
+    expect(bcn.length).toBeGreaterThan(0);
+  });
+
+  it("la ventana no queda del revés", () => {
+    // El fallo: recortar al fin de mes dejaba "de 23:30 a 23:00".
+    const matches = comparar([llegaDeNoche], [
+      { id: "f1", username: "otro", events: [yaEstaAhi] },
+    ]);
+    const bcn = matches.find((match) => match.airportIata === "BCN");
+    expect(new Date(bcn.endedAt).getTime()).toBeGreaterThanOrEqual(
+      new Date(bcn.startedAt).getTime(),
+    );
+    // Y no se sale del mes visible.
+    expect(bcn.startedAt.startsWith("2026-12")).toBe(true);
+    expect(bcn.endedAt.startsWith("2026-12")).toBe(true);
+  });
+
+  it("la duración es la real del solape, no la recortada", () => {
+    // Del 31 a las 23:30 (hora de Madrid) hasta donde llegue el otro. La
+    // tarjeta enseña hasta las 24, pero la duración no se falsea.
+    const matches = comparar([llegaDeNoche], [
+      { id: "f1", username: "otro", events: [yaEstaAhi] },
+    ]);
+    const bcn = matches.find((match) => match.airportIata === "BCN");
+    expect(bcn.distanceMinutes).toBeGreaterThan(60);
+  });
+});
+
 describe("agrupado de tarjetas", () => {
   it("tres personas en el mismo vuelo generan una sola tarjeta", () => {
     const mismoVuelo = {

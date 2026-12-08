@@ -58,6 +58,14 @@ const eventKeyOf = (event) =>
 const overlaps = (left, right) =>
   Math.min(left.endAt, right.endAt) > Math.max(left.startAt, right.startAt);
 
+// Margen que se deja mirar más allá del fin del mes.
+//
+// Una presencia que cruza la medianoche del último día (vuelo que llega a las
+// 01:00 del día 1, escala que sigue de madrugada) se cortaba en `periodEnd` y
+// desaparecía. Se calcula con este margen y se recorta al pintar, para que la
+// coincidencia exista aunque su hora caiga en el mes siguiente.
+const OVERNIGHT_MS = 24 * 60 * 60 * 1000;
+
 /**
  * Presencias de una persona en el mes, por aeropuerto.
  *
@@ -84,11 +92,14 @@ function airportPresences(user, periodStart, periodEnd) {
     .sort((left, right) => left.departureAt - right.departureAt);
 
   const presences = [];
+  // Se mira hasta OVERNIGHT_MS más allá del fin del mes para no partir las
+  // noches; el recorte final lo hace `compareFriendSchedules`.
+  const limiteDuro = periodEnd + OVERNIGHT_MS;
   const push = (kind, iata, startAt, endAt, flight) => {
     const airportIata = normalizeIata(iata);
     if (!airportIata) return;
     const start = Math.max(startAt, periodStart);
-    const end = Math.min(endAt, periodEnd);
+    const end = Math.min(endAt, limiteDuro);
     if (!(end > start)) return;
     presences.push({
       kind,
@@ -107,9 +118,10 @@ function airportPresences(user, periodStart, periodEnd) {
     if (flight.firmaAt !== null && flight.firmaAt < flight.departureAt) {
       push("firma", flight.originIata, flight.firmaAt, flight.departureAt, flight);
     }
-    // Estancia en el destino hasta la siguiente salida (o el final del mes).
+    // Estancia en el destino hasta la siguiente salida (o el final del mes,
+    // más el margen de madrugada).
     const siguiente = flights[index + 1];
-    const salidaSiguiente = siguiente?.departureAt ?? periodEnd;
+    const salidaSiguiente = siguiente?.departureAt ?? limiteDuro;
     push("arrival", flight.destinationIata, flight.arrivalAt, salidaSiguiente, flight);
   });
 
@@ -128,7 +140,6 @@ function airportPresences(user, periodStart, periodEnd) {
 function freeDaysOf(user, year, month, timeZone) {
   const daysInMonth = new Date(year, month, 0).getDate();
   const trabajados = new Set();
-  const eventosPorDia = new Map();
 
   (user.events || []).forEach((event) => {
     if (!isWorkEvent(event)) return;
@@ -165,17 +176,6 @@ function freeDaysOf(user, year, month, timeZone) {
     if (libres.has(day)) libres.get(day).push(event);
   });
   return libres;
-}
-
-/** Primera y última hora de un conjunto de presencias, para pintar la ventana. */
-function windowOf(presences, periodStart, periodEnd) {
-  return presences.reduce(
-    (window, presence) => ({
-      startAt: Math.min(window.startAt, presence.startAt),
-      endAt: Math.max(window.endAt, presence.endAt),
-    }),
-    { startAt: periodStart, endAt: periodEnd },
-  );
 }
 
 /**
@@ -240,6 +240,12 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
           const endAt = Math.min(a.endAt, b.endAt);
           const minutes = Math.round((endAt - startAt) / 60000);
           if (minutes < MIN_AIRPORT_MINUTES) return;
+          // Para pintar, la ventana no se sale del mes, pero el recorte no
+          // puede dejarla del revés: un solape que empieza a las 23:30 del 31 y
+          // sigue en enero se pinta desde las 23:30 hasta el final del día, no
+          // de 23:30 a 23:00.
+          const visibleStart = Math.max(startAt, periodStart);
+          const visibleEnd = Math.max(visibleStart, Math.min(endAt, periodEnd));
           // Compartir el mismo vuelo se cuenta como "en vuelo", no como escala.
           const sameFlight =
             a.flightNumber &&
@@ -250,6 +256,8 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
           if (sameFlight) return;
 
           add({
+            // La ventana se recorta al mes: una noche que acaba el día 1 a las
+            // 01:00 se enseña como lo que es, pero sin salirse del calendario.
             key: `operational_airport|${pairKey}|${a.airportIata}|${startAt}|${a.eventKey}|${b.eventKey}`,
             type: "operational_airport",
             locationType: "airport",
@@ -257,8 +265,10 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
             airportIata: a.airportIata,
             airportCity: getAirportCity(a.airportIata),
             city: getAirportCity(a.airportIata) || a.airportIata,
-            startedAt: new Date(startAt).toISOString(),
-            endedAt: new Date(endAt).toISOString(),
+            startedAt: new Date(visibleStart).toISOString(),
+            endedAt: new Date(visibleEnd).toISOString(),
+            // La duración es la real del solape, no la recortada: si la noche
+            // sigue en enero, "dura 2 h" es cierto aunque se pinte hasta las 24.
             distanceMinutes: minutes,
             participants: [a, b].map((presence) => participantOf(presence, startAt, "airport")),
             users: [left.user, right.user],
