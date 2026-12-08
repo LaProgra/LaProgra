@@ -241,12 +241,32 @@ export function CalendarView({
   // La preferencia llega como prop; el perfil es el respaldo para las pantallas
   // que monten el calendario sin pasarla (la vista pública, por ejemplo).
   const preferencia = timeZonePreference || profile?.displayTimeZone || "base";
-  // La galleta del modal: "Horario de Madrid (UTC+1)".
+  // La zona del calendario entero. No depende del evento abierto: la banda de
+  // la cabecera habla de todas las horas de la pantalla, no de una.
+  const zonaCalendario = describeHoursBadge({}, preferencia, {
+    baseIata: profile?.base,
+    baseTimeZone: getAirportTimeZone(profile?.base),
+    displayTimeZone: timeZone,
+  });
+  // La del modal, que sí es de un evento concreto: en Local puede ser la de su
+  // origen y no la del calendario.
   const zonaGalleta = describeHoursBadge(selected || {}, preferencia, {
     baseIata: profile?.base,
     baseTimeZone: getAirportTimeZone(profile?.base),
     displayTimeZone: timeZone,
   });
+  // La firma se lee en la misma zona que el resto del modal: en Local, la del
+  // aeropuerto donde se firma (el origen del primer tramo). Antes se leía en la
+  // zona de la vista, que solo coincidía cuando era la base.
+  const firmaGalleta = selected?.firmaAt
+    ? formatTimeForPreference(
+        selected.firmaAt,
+        preferencia,
+        timeZone,
+        selected,
+        "firma",
+      )
+    : formatFirmaTime(selected || {}, timeZone);
   const scheduleEvents = schedule.events || schedule;
   const today = getDateInTimeZone(timeZone);
   const currentPeriod = { month: today.month, year: today.year };
@@ -425,7 +445,7 @@ export function CalendarView({
           >
             <Globe2 size={14} className="shrink-0" />
             <span className="min-w-0 truncate">
-              {zonaGalleta}
+              {zonaCalendario}
             </span>
           </div>
         )}
@@ -653,7 +673,7 @@ export function CalendarView({
                   <div>
                     <p className="text-xs text-slate-500">Firma</p>
                     <p className="text-sm font-semibold">
-                      {formatFirmaTime(selected, timeZone)}
+                      {firmaGalleta}
                     </p>
                   </div>
                 </div>
