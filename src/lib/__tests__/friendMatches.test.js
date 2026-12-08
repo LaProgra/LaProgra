@@ -346,6 +346,89 @@ describe("estar en casa no es una escala", () => {
   });
 });
 
+describe("ratos libres en común", () => {
+  // El día 2 de diciembre: una persona libra entera y la otra vuela MAD-LIS de
+  // 14:50 a 16:15 (hora de Madrid). Comparten la mañana y la tarde-noche. El
+  // criterio anterior era todo-o-nada —un vuelo tachaba el día entero— y ese
+  // día no salía nada en la lista.
+  const dia = (n) => String(n).padStart(2, "0");
+  const vueloDelDia2 = {
+    id: "lis-2",
+    day: 2,
+    month: 12,
+    year: 2026,
+    label: "MAD-LIS",
+    flightNumber: "SW2000",
+    type: "duty",
+    startsAt: `2026-12-02T13:50:00.000Z`,
+    endsAt: `2026-12-02T15:15:00.000Z`,
+    legs: [
+      {
+        sequence: 1,
+        flightNumber: "SW2000",
+        originIata: "MAD",
+        destinationIata: "LIS",
+        departureAt: "2026-12-02T13:50:00.000Z",
+        arrivalAt: "2026-12-02T15:15:00.000Z",
+      },
+    ],
+  };
+
+  const ratosDelDia = (matches, day) =>
+    matches.filter((match) => match.locationType === "freetime" && match.day === day);
+
+  it("el día con un vuelo a media tarde también aparece", () => {
+    const matches = comparar([], [
+      { id: "f1", username: "swiftair", base: "MAD", events: [vueloDelDia2] },
+    ]);
+    const ratos = ratosDelDia(matches, 2);
+    expect(ratos.length).toBeGreaterThan(0);
+  });
+
+  it("trae los dos ratos, no solo el más largo", () => {
+    // Antes de las 14:50 y después de las 16:15. Guardar solo uno esconde
+    // justo la mitad de lo que se quiere saber.
+    const matches = comparar([], [
+      { id: "f1", username: "swiftair", base: "MAD", events: [vueloDelDia2] },
+    ]);
+    const [rato] = ratosDelDia(matches, 2);
+    expect(rato.freeSlots).toHaveLength(2);
+  });
+
+  it("las horas son las de Madrid, no las de UTC", () => {
+    // El fallo de fondo: sin zona explícita, el inicio del día salía en UTC
+    // (23:00 del día anterior) y el resto en local. Se veía «23:00 → 13:50».
+    const matches = comparar([], [
+      { id: "f1", username: "swiftair", base: "MAD", events: [vueloDelDia2] },
+    ]);
+    const [rato] = ratosDelDia(matches, 2);
+    const fmt = (iso) =>
+      new Intl.DateTimeFormat("es-ES", {
+        timeZone: "Europe/Madrid",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(new Date(iso));
+    expect(fmt(rato.freeSlots[0].startAt)).toBe("00:00");
+    expect(fmt(rato.freeSlots[0].endAt)).toBe("14:50");
+  });
+
+  it("un rato que nadie corta no es una coincidencia", () => {
+    // Si ninguno de los dos trabaja ese día, el día entero ya está en el
+    // calendario: llenar la lista con 23 tarjetas de «tenéis la tarde libre»
+    // no ayuda a nadie.
+    const matches = comparar([], [{ id: "f1", username: "swiftair", base: "MAD", events: [] }]);
+    expect(matches.filter((match) => match.locationType === "freetime")).toHaveLength(0);
+  });
+
+  it("con las dos programaciones reales el día 2 está y los días libres siguen", () => {
+    const matches = comparar();
+    expect(ratosDelDia(matches, 2).length).toBeGreaterThan(0);
+    // No se lleva por delante los días libres completos, que son la tarjeta
+    // principal.
+    expect(dias(matches)).toEqual([5, 13, 14, 16, 17, 18, 20, 23]);
+  });
+});
+
 describe("noches que cruzan el fin de mes", () => {
   // Un vuelo que llega a las 00:30 del día 1 y otro que ya estaba allí: la
   // coincidencia ocurre de madrugada, ya en enero. Antes se cortaba en

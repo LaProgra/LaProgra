@@ -52,12 +52,28 @@ const formatShortDate = (value) =>
     month: "short",
   }).format(new Date(`${value}T12:00:00`));
 
-const formatDateTime = (value) =>
+/* Solo la hora, para los tramos de un mismo día. */
+export const horaCorta = (value, timeZone) =>
+  new Intl.DateTimeFormat("es-ES", {
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(timeZone ? { timeZone } : {}),
+  }).format(new Date(value));
+
+/* Fechas y horas del calendario comparado.
+ *
+ * Sin `timeZone` explícito se usa la del navegador, que no tiene por qué ser la
+ * del calendario. En un navegador en UTC, la tarjeta del 2 de diciembre
+ * enseñaba «1 dic, 23:00 → 13:50» en vez de «2 dic, 00:00 → 14:50» (hora de
+ * Madrid): el principio del día salía en UTC y el resto en local, mezclando dos
+ * escalas en la misma tarjeta. */
+export const formatDateTime = (value, timeZone) =>
   new Intl.DateTimeFormat("es-ES", {
     day: "numeric",
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
+    ...(timeZone ? { timeZone } : {}),
   }).format(new Date(value));
 
 const formatDuration = (value) => {
@@ -173,7 +189,7 @@ const cardClass =
 
 /* Tipo de coincidencia a partir de su grupo / marcador. */
 const kindOf = (item) =>
-  item.kind === "flight" || item.kind === "city" || item.kind === "dayoff"
+  item.kind === "flight" || item.kind === "city" || item.kind === "dayoff" || item.kind === "freetime"
     ? item.kind
     : "airport";
 
@@ -186,6 +202,7 @@ const KIND_STYLES = {
   flight: { icon: Plane, active: "bg-violet-600 text-white", idle: "bg-violet-50 text-violet-700 dark:bg-violet-950/25 dark:text-violet-300" },
   city: { icon: House, active: "bg-amber-600 text-white", idle: "bg-amber-50 text-amber-800 dark:bg-amber-950/25 dark:text-amber-200" },
   dayoff: { icon: Sun, active: "bg-emerald-600 text-white", idle: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/25 dark:text-emerald-300" },
+  freetime: { icon: Sun, active: "bg-emerald-600 text-white", idle: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/25 dark:text-emerald-300" },
   airport: { icon: TowerControl, active: "bg-blue-600 text-white", idle: "bg-blue-50 text-blue-700 dark:bg-blue-950/25 dark:text-blue-300" },
 };
 
@@ -282,6 +299,7 @@ function Legend({ kinds }) {
     { kind: "airport", icon: TowerControl, label: MATCH_CATEGORIES.airport, tone: "text-blue-600 dark:text-blue-300" },
     { kind: "city", icon: House, label: MATCH_CATEGORIES.city, tone: "text-amber-600 dark:text-amber-300" },
     { kind: "dayoff", icon: Sun, label: MATCH_CATEGORIES.dayoff, tone: "text-emerald-600 dark:text-emerald-300" },
+    { kind: "freetime", icon: Sun, label: MATCH_CATEGORIES.freetime, tone: "text-emerald-600 dark:text-emerald-300" },
   ].filter((item) => kinds.has(item.kind));
   if (!items.length) return null;
   return (
@@ -356,7 +374,7 @@ function participantExplanation(person, match) {
   return `${arrival} · Sale en ${eventSummary(person.endEvent)}`;
 }
 
-function UnifiedMatchDetail({ match, colorFor }) {
+function UnifiedMatchDetail({ match, colorFor, timeZone }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <div className="mt-3 rounded-xl bg-white/80 p-3 text-sm dark:bg-white/[.06]">
@@ -375,7 +393,7 @@ function UnifiedMatchDetail({ match, colorFor }) {
                 <p className="text-xs text-slate-500 dark:text-slate-400">{participantExplanation(person, match)}</p>
                 {person.presenceStartedAt && person.presenceEndedAt && (
                   <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-                    {formatDateTime(person.presenceStartedAt)} → {formatDateTime(person.presenceEndedAt)}
+                    {formatDateTime(person.presenceStartedAt, timeZone)} → {formatDateTime(person.presenceEndedAt, timeZone)}
                   </p>
                 )}
               </div>
@@ -391,10 +409,11 @@ function UnifiedMatchDetail({ match, colorFor }) {
 const dayOffLabels = (labels) =>
   (labels || []).filter(Boolean).filter((value, index, all) => all.indexOf(value) === index);
 
-function UnifiedMatchCard({ group, colorFor }) {
+function UnifiedMatchCard({ group, colorFor, timeZone }) {
   const inFlight = group.locationType === "flight";
   const inCity = group.locationType === "city";
   const isDayOff = group.locationType === "dayoff";
+  const isFreeTime = group.locationType === "freetime";
   const primaryMatch = group.matches[0];
   const category = inFlight
     ? MATCH_CATEGORIES.flight
@@ -402,24 +421,27 @@ function UnifiedMatchCard({ group, colorFor }) {
       ? MATCH_CATEGORIES.city
       : isDayOff
         ? MATCH_CATEGORIES.dayoff
-        : MATCH_CATEGORIES.airport;
-  const Icon = inFlight ? Plane : inCity ? House : isDayOff ? Sun : TowerControl;
+        : isFreeTime
+          ? MATCH_CATEGORIES.freetime
+          : MATCH_CATEGORIES.airport;
+  const Icon = inFlight ? Plane : inCity ? House : isDayOff || isFreeTime ? Sun : TowerControl;
   const tone = inFlight
     ? "border-violet-200 bg-violet-50/70 dark:border-violet-900/60 dark:bg-violet-950/25"
     : inCity
       ? "border-amber-200 bg-amber-50/70 dark:border-amber-900/60 dark:bg-amber-950/25"
-      : isDayOff
+      : isDayOff || isFreeTime
         ? "border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/25"
         : "border-blue-200/70 bg-blue-50/70 dark:border-blue-900/60 dark:bg-blue-950/25";
   const iconTone = inFlight
     ? "bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200"
     : inCity
       ? "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-200"
-      : isDayOff
+      : isDayOff || isFreeTime
         ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200"
         : "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200";
   const people = [...new Map(group.matches.flatMap((match) => match.participants).map((person) => [person.id, person])).values()];
   // Un día libre ocupa el día entero: decir "dura 24 h" no informa de nada.
+  // Un rato libre, en cambio, es precisamente una duración.
   const showDuration = !isDayOff;
   const dayLabels = dayOffLabels(group.labels);
   return (
@@ -432,14 +454,22 @@ function UnifiedMatchCard({ group, colorFor }) {
               <p className="font-semibold">
                 {isDayOff
                   ? formatShortRange(group.date, group.dateEnd)
-                  : `${formatDateTime(primaryMatch.startedAt)} → ${formatDateTime(primaryMatch.endedAt)}`}
+                  : isFreeTime && primaryMatch.freeSlots?.length > 1
+                    // Un día con el rato partido no es «00:00 → 24:00»: son
+                    // dos tramos, y el que queda en medio es justo el vuelo.
+                    ? primaryMatch.freeSlots
+                        .map((slot) => `${horaCorta(slot.startAt, timeZone)}–${horaCorta(slot.endAt, timeZone)}`)
+                        .join(" · ")
+                    : `${formatDateTime(primaryMatch.startedAt, timeZone)} → ${formatDateTime(primaryMatch.endedAt, timeZone)}`}
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 {isDayOff
                   ? dayLabels.length
                     ? `Libres los dos · ${dayLabels.join(" · ")}`
                     : "Libres los dos"
-                  : inCity
+                  : isFreeTime
+                    ? `Libres a la vez${dayLabels.length ? ` · ${dayLabels.join(" · ")}` : ""}`
+                    : inCity
                     ? `Coincidencia en ${primaryMatch.city || "la ciudad"}${group.airports ? ` (${group.airports.join(" / ")})` : ""}`
                     : labels[primaryMatch.type] || category}
               </p>
@@ -467,7 +497,9 @@ function UnifiedMatchCard({ group, colorFor }) {
           </li>
         ))}
       </ul>
-      {group.matches.map((match, index) => <UnifiedMatchDetail key={`${match.startedAt}-${index}`} match={match} colorFor={colorFor} />)}
+      {group.matches.map((match, index) => (
+        <UnifiedMatchDetail key={`${match.startedAt}-${index}`} match={match} colorFor={colorFor} timeZone={timeZone} />
+      ))}
     </article>
   );
 }
@@ -1301,6 +1333,7 @@ function CompareBody({
                         key={group.key}
                         group={group}
                         colorFor={colorFor}
+                        timeZone={timeZone}
                       />
                     ))}
                     {!groups.length && (
