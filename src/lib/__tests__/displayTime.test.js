@@ -10,6 +10,8 @@ import {
   getZoneForDisplay,
   isLocalMode,
 } from "../displayTime";
+import { getAirportTimeZone } from "../airports";
+import { getDisplayTimeZone } from "../timeZone";
 
 // Zonas reales de la tabla de aeropuertos.
 const MAD = "Europe/Madrid";
@@ -281,5 +283,29 @@ describe("galleta del modal", () => {
     expect(describeHoursBadge({}, "base", { displayTimeZone: MAD })).toBe(
       "Horario de Madrid (UTC + 1)",
     );
+  });
+});
+
+describe("cambiar la base en Ajustes", () => {
+  // Lo que hace App.jsx con el perfil: base -> zona -> zona de la vista.
+  // El evento se guarda como instantes UTC, así que cambiar de base no puede
+  // mover nada guardado; solo cómo se leen las horas.
+  const cadena = (base) =>
+    getDisplayTimeZone("base", getAirportTimeZone(base));
+
+  it("la base nueva manda en las horas de Base", () => {
+    expect(cadena("BCN")).toBe("Europe/Madrid");
+    expect(cadena("LPA")).toBe("Atlantic/Canary");
+    expect(cadena("TFN")).toBe("Atlantic/Canary");
+    expect(cadena("LGW")).toBe("Europe/London");
+  });
+
+  it("la galleta sigue a la base nueva", () => {
+    expect(
+      describeHoursBadge(vuelo, "base", {
+        baseIata: "LPA",
+        displayTimeZone: cadena("LPA"),
+      }),
+    ).toBe("Horario de Canarias (UTC + 0)");
   });
 });

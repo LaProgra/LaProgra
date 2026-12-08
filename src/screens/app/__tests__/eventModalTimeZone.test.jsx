@@ -171,6 +171,128 @@ describe("el modal del evento dice en qué zona se ven las horas", () => {
     expect(zona.className).toContain("font-semibold");
   });
 
+  it("en Local, la firma se lee en la zona del origen", async () => {
+    // La firma es en el origen del primer tramo (BCN, Madrid). En Local tiene
+    // que ir en hora de Madrid; en la base, en la de la base. Con una base
+    // distinta de Madrid (Canarias, UTC+0) las dos se ven distintas y el fallo
+    // de leerla siempre en la zona de la vista salta solo.
+    const conFirma = {
+      ...vuelo,
+      firmaAt: `${vuelo.startsAt.slice(0, 10)}T15:20:00.000Z`, // 16:20 Madrid
+    };
+    const schedule = { [conFirma.day]: [conFirma] };
+    await act(async () => {
+      root.render(
+        React.createElement(CalendarView, {
+          theme: "light",
+          profile: { base: "LPA", displayTimeZone: "local" },
+          timeZonePreference: "local",
+          schedule: { events: schedule, period: PERIODO },
+          showSlabTimes: true,
+          showRestDayEvents: false,
+          timeZone: "Atlantic/Canary",
+          onToggleSlabTimes: () => {},
+          onOpenSettings: () => {},
+          onOpenSummary: () => {},
+          onPeriodChange: () => {},
+          onLogout: () => {},
+          onAddManualEvent: async () => {},
+        }),
+      );
+    });
+    const slab = [...contenedor.querySelectorAll("button.slab")][0];
+    await act(async () => {
+      slab.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    const texto = contenedor.textContent;
+    // 15:20Z son las 16:20 en Madrid (origen BCN), no las 15:20 en Canarias.
+    expect(texto).toContain("Firma");
+    expect(texto).toContain("16:20");
+    expect(texto).not.toContain("Firma15:20");
+  });
+
+  it("al cambiar de base, las horas de Base se releen en la base nueva", async () => {
+    // El evento se guarda como instantes UTC, así que cambiar de base en
+    // Ajustes no puede mover lo guardado: solo cómo se lee. Si la base pasa de
+    // Madrid a Canarias, el mismo vuelo tiene que enseñarse una hora antes.
+    async function abrirConBase(base, zona) {
+      contenedor.innerHTML = "";
+      root = createRoot(contenedor);
+      await act(async () => {
+        root.render(
+          React.createElement(CalendarView, {
+            theme: "light",
+            profile: { base, displayTimeZone: "base" },
+            timeZonePreference: "base",
+            schedule: { events: { [vuelo.day]: [vuelo] }, period: PERIODO },
+            showSlabTimes: true,
+            showRestDayEvents: false,
+            timeZone: zona,
+            onToggleSlabTimes: () => {},
+            onOpenSettings: () => {},
+            onOpenSummary: () => {},
+            onPeriodChange: () => {},
+            onLogout: () => {},
+            onAddManualEvent: async () => {},
+          }),
+        );
+      });
+      const slab = [...contenedor.querySelectorAll("button.slab")][0];
+      await act(async () => {
+        slab.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+      });
+      return contenedor.textContent;
+    }
+
+    const enMadrid = await abrirConBase("BCN", "Europe/Madrid");
+    expect(enMadrid).toContain("17:05 - 19:20");
+    expect(enMadrid).toContain("Horario de Madrid (UTC + 1)");
+
+    // Misma sesión, base cambiada a Las Palmas (Canarias, UTC+0 en diciembre).
+    const enCanarias = await abrirConBase("LPA", "Atlantic/Canary");
+    expect(enCanarias).toContain("16:05 - 18:20");
+    expect(enCanarias).toContain("Horario de Canarias (UTC + 0)");
+  });
+
+  it("en Base, la firma también se lee en la base nueva", async () => {
+    // Canarias (UTC+0) y origen Madrid (UTC+1): si la firma se leyera en la
+    // zona del origen en vez de en la preferencia, saldría 16:20 en vez de 15:20.
+    const conFirma = {
+      ...vuelo,
+      firmaAt: `${vuelo.startsAt.slice(0, 10)}T15:20:00.000Z`,
+    };
+    await act(async () => {
+      root.render(
+        React.createElement(CalendarView, {
+          theme: "light",
+          profile: { base: "LPA", displayTimeZone: "base" },
+          timeZonePreference: "base",
+          schedule: { events: { [conFirma.day]: [conFirma] }, period: PERIODO },
+          showSlabTimes: true,
+          showRestDayEvents: false,
+          timeZone: "Atlantic/Canary",
+          onToggleSlabTimes: () => {},
+          onOpenSettings: () => {},
+          onOpenSummary: () => {},
+          onPeriodChange: () => {},
+          onLogout: () => {},
+          onAddManualEvent: async () => {},
+        }),
+      );
+    });
+    const slab = [...contenedor.querySelectorAll("button.slab")][0];
+    await act(async () => {
+      slab.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    // La fila de la firma: el <p> que más cerca tiene el texto "Firma".
+    const etiqueta = [...contenedor.querySelectorAll("p")].find(
+      (p) => p.textContent.trim() === "Firma",
+    );
+    const horaFirma = etiqueta?.parentElement?.querySelector("p.font-semibold")
+      ?.textContent.trim();
+    expect(horaFirma, "la firma debe leerse en hora de Canarias").toBe("15:20");
+  });
+
   it("en base, el mismo vuelo usa la hora de la base para las dos", async () => {
     const texto = await abrirVuelo("base");
     expect(texto).toContain("17:05 - 19:20");
