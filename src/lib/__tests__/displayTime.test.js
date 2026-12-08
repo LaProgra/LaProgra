@@ -252,17 +252,23 @@ describe("galleta del modal", () => {
     ).toBe("Horario de Nueva York (UTC - 5)");
   });
 
-  it("en local usa el aeropuerto de la firma", () => {
-    // La firma es en el origen, BCN -> Madrid.
-    expect(
-      describeHoursBadge(firma, "local", { displayTimeZone: MAD }),
-    ).toBe("Horario de Madrid (UTC + 1)");
+  it("en local no nombra ciudad: cada hora va en la de su aeropuerto", () => {
+    // Decir "Madrid" en un BCN-LGW daría a entender que la llegada (Londres)
+    // también es de Madrid. Es la convención de los billetes de avión.
+    const badge = describeHoursBadge(firma, "local", { displayTimeZone: MAD });
+    expect(badge).toBe("Horario local");
+    expect(badge).not.toContain("Madrid");
+    expect(badge).not.toContain("UTC");
   });
 
-  it("en local sin firma usa el de la salida", () => {
+  it("en local sin firma tampoco nombra ciudad", () => {
     expect(
-      describeHoursBadge(vuelo, "local", { displayTimeZone: MAD }),
-    ).toBe("Horario de Madrid (UTC + 1)");
+      describeHoursBadge(vuelo, "local", {
+        baseIata: "BCN",
+        baseTimeZone: MAD,
+        displayTimeZone: MAD,
+      }),
+    ).toBe("Horario local");
   });
 
   it("en verano el desfase cambia", () => {

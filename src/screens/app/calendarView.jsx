@@ -16,7 +16,6 @@ import { activityStyles } from "../../data/activityStyles";
 import {
   formatTimeForPreference,
   describeHoursBadge,
-  describeTimeZone,
   getDayOffsetForPreference,
   getZoneForDisplay,
   isLocalMode,
@@ -426,9 +425,7 @@ export function CalendarView({
           >
             <Globe2 size={14} className="shrink-0" />
             <span className="min-w-0 truncate">
-              {isLocalMode(preferencia)
-                ? "Horario local de cada aeropuerto"
-                : `Horario de ${describeTimeZone(timeZone)}`}
+              {zonaGalleta}
             </span>
           </div>
         )}
@@ -661,11 +658,26 @@ export function CalendarView({
                   </div>
                 </div>
               )}
-              {/* Una sola galleta con la zona, debajo de todo lo que tiene
-                  hora. Repetirla en cada línea era ruido: como todas las horas
-                  del modal van en la misma zona, basta con decirlo una vez. */}
-              <p className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:bg-white/[.07] dark:text-slate-300">
-                <Globe2 size={12} className="shrink-0 text-slate-400" />
+              {/* La zona, debajo de todo lo que tiene hora. Va sin caja: una
+                  píldora gris a 11px se lee como un detalle secundario y esto
+                  es justo lo que hay que mirar antes de fiarse de las horas.
+                  Se marca con un filete de color y tipografía, y se separa del
+                  resto para que no compita con la firma. */}
+              <p
+                className={`flex items-center gap-2 border-t pt-3 text-[13px] font-semibold tracking-[-0.01em] ${
+                  isLocalMode(preferencia)
+                    ? "border-amber-200 text-amber-700 dark:border-amber-900/60 dark:text-amber-300"
+                    : "border-black/[.06] text-slate-700 dark:border-white/[.08] dark:text-slate-200"
+                }`}
+              >
+                <Globe2
+                  size={15}
+                  className={`shrink-0 ${
+                    isLocalMode(preferencia)
+                      ? "text-amber-500 dark:text-amber-400"
+                      : "text-[#176BFF]"
+                  }`}
+                />
                 {zonaGalleta}
               </p>
             </div>

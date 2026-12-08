@@ -227,25 +227,27 @@ export function describeTimeZonePreference(
  * hora de casa o la del aeropuerto, y con un párrafo entero la información se
  * pierde entre el resto.
  *
- * En modo local la respuesta depende del evento (y hasta del extremo), así que
- * se describe la zona del primero que la tenga: la firma o, si no la hay, la
- * salida. Es la hora que se lee primero y la que suele liar.
+ * En modo local no se nombra ninguna ciudad: cada extremo va en la zona de su
+ * aeropuerto, y decir "Madrid" en un BCN-LGW haría pensar que la llegada
+ * también es de Madrid. Ahí la frase es "Horario local", que es como se leen
+ * los billetes de avión en todo el mundo.
  *
  * @param {object} event
  * @param {string} preference
  * @param {{ baseIata?: string, baseTimeZone?: string, displayTimeZone?: string }} options
- * @returns {string} por ejemplo "Horario de Madrid (UTC+1)"
+ * @returns {string} "Horario de Madrid (UTC + 1)" o "Horario local"
  */
 export function describeHoursBadge(
   event,
   preference,
   { baseIata = "", baseTimeZone = "", displayTimeZone = "" } = {},
 ) {
-  // En local cada extremo va en su zona: se dice la de la firma si la hay
-  // (es la primera hora que se lee) y, si no, la de la salida.
-  const tieneFirma = Boolean(event?.firmaAt || event?.firmaTime);
-  const momento = isLocalMode(preference) && !tieneFirma ? "salida" : "firma";
-  const zona = getZoneForDisplay(event, momento, preference, displayTimeZone);
+  // En local cada hora va en la zona de su aeropuerto, así que no hay una sola
+  // ciudad que nombrar: es la convención de los billetes de avión, y basta con
+  // decir "Horario local". Poner la ciudad de la firma daba a entender que
+  // también la llegada iba en esa zona, y no es así.
+  if (isLocalMode(preference)) return "Horario local";
+  const zona = getZoneForDisplay(event, "firma", preference, displayTimeZone);
   // El desfase se calcula en la fecha del evento, no en la de hoy: en julio
   // Madrid es UTC+2 y en diciembre UTC+1, y enseñar el de hoy en un vuelo de
   // julio sería mentir por un margen de una hora.

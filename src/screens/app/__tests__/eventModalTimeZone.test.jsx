@@ -126,8 +126,10 @@ describe("el modal del evento dice en qué zona se ven las horas", () => {
     const texto = await abrirVuelo("local");
     // La llegada se lee en Londres: 18:20, no 19:20.
     expect(texto).toContain("17:05 - 18:20");
-    // La galleta se refiere al aeropuerto de la primera hora que se lee.
-    expect(texto).toContain("Horario de Madrid (UTC + 1)");
+    // En local no se nombra la ciudad: la salida es de Madrid y la llegada de
+    // Londres, así que una sola ciudad sería mentira para la mitad de la línea.
+    expect(texto).toContain("Horario local");
+    expect(texto).not.toContain("Horario de Madrid");
   });
 
   it("en UTC, la galleta lo dice y da las horas en UTC", async () => {
@@ -153,6 +155,20 @@ describe("el modal del evento dice en qué zona se ven las horas", () => {
     const texto = await abrirVuelo("local");
     expect(texto).toContain("17:05 - 18:20");
     expect(texto).not.toContain("17:05 - 19:20");
+  });
+
+  it("en local la zona no lleva caja de píldora y se lee con énfasis", async () => {
+    // Se pidió quitar la píldora y darle más peso: si alguien la devuelve a un
+    // span gris de 11px entre el resto, esto lo caza.
+    const texto = await abrirVuelo("local");
+    expect(texto).toContain("Horario local");
+    const zona = [...contenedor.querySelectorAll("p")].find((p) =>
+      p.textContent.trim() === "Horario local",
+    );
+    expect(zona, "la zona debe estar en el modal").toBeTruthy();
+    expect(zona.className).not.toContain("rounded-full");
+    expect(zona.className).not.toContain("bg-slate-100");
+    expect(zona.className).toContain("font-semibold");
   });
 
   it("en base, el mismo vuelo usa la hora de la base para las dos", async () => {
