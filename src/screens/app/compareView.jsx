@@ -97,6 +97,31 @@ const eventSummary = (event) => {
   return route || event.desc || event.description || "actividad";
 };
 
+/* Un rato que cruza la medianoche se dice con las dos fechas: «1 dic, 23:45 →
+ * 2 dic, 14:05». Con solo la hora de fin no se sabe si acaba al día siguiente
+ * o al otro. */
+const formatWindow = (startAt, endAt, timeZone) => {
+  const fmt = (value) =>
+    new Intl.DateTimeFormat("es-ES", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      ...(timeZone ? { timeZone } : {}),
+    }).format(new Date(value));
+  const sameDay =
+    new Intl.DateTimeFormat("en-CA", {
+      ...(timeZone ? { timeZone } : {}),
+    }).format(new Date(startAt)) ===
+    new Intl.DateTimeFormat("en-CA", {
+      ...(timeZone ? { timeZone } : {}),
+    }).format(new Date(endAt));
+  if (sameDay) {
+    return `${fmt(startAt)} → ${horaCorta(endAt, timeZone)}`;
+  }
+  return `${fmt(startAt)} → ${fmt(endAt)}`;
+};
+
 // "12 oct" o, para rangos, "12 - 15 oct" (o "30 sep - 2 oct" si cambia el mes)
 const formatShortRange = (start, end) => {
   if (start === end) return formatShortDate(start);
@@ -462,6 +487,11 @@ function UnifiedMatchCard({ group, colorFor, timeZone }) {
    * sitio: el 1 de diciembre salía un rato de 07:35 a 22:15 que uno se pasaba
    * en Ibiza. Si es la base de los dos, se dice, porque es la mitad de la
    * gracia («estáis los dos en casa»). */
+  // Una racha es un rato de más de un día entero: nadie trabaja en medio. La
+  // noche del 1 al 2 cruza la medianoche pero son catorce horas, no una racha.
+  const esVentanaLarga =
+    isFreeTime && (primaryMatch.distanceMinutes || 0) >= 24 * 60;
+
   const sitioDelRato = isFreeTime
     ? primaryMatch.enCasa
       ? `${primaryMatch.airportIata} (vuestra base)`
@@ -484,15 +514,13 @@ function UnifiedMatchCard({ group, colorFor, timeZone }) {
               <p className="font-semibold">
                 {isDayOff
                   ? formatShortRange(group.date, group.dateEnd)
-                  : isFreeTime && primaryMatch.freeSlots?.length > 1
-                    // Un día con el rato partido no es «00:00 → 24:00»: son
-                    // dos tramos, y el que queda en medio es justo el vuelo.
-                    ? // Con el día en el título: sin él, «00:00–03:50» no dice
-                      // de qué día es y se confunde con la tarjeta de al lado.
-                      `${formatShortRange(group.date, group.dateEnd)}, ${primaryMatch.freeSlots
-                        .map((slot) => `${horaCorta(slot.startAt, timeZone)}–${horaCorta(slot.endAt, timeZone)}`)
-                        .join(" · ")}`
-                    : `${formatDateTime(primaryMatch.startedAt, timeZone)} → ${formatDateTime(primaryMatch.endedAt, timeZone)}`}
+                  : isFreeTime
+                    // Un rato que cruza la medianoche lleva las dos fechas:
+                    // «1 dic, 23:45 → 2 dic, 14:05». Con solo la hora de fin
+                    // no se sabe cuándo acaba. La ventana se fecha por donde
+                    // empieza, aunque acabe al día siguiente.
+                    ? formatWindow(primaryMatch.startedAt, primaryMatch.endedAt, timeZone)
+                      : `${formatDateTime(primaryMatch.startedAt, timeZone)} → ${formatDateTime(primaryMatch.endedAt, timeZone)}`}
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 {isDayOff
@@ -500,11 +528,24 @@ function UnifiedMatchCard({ group, colorFor, timeZone }) {
                     ? `Libres los dos · ${labelOwners.join(" · ")}`
                     : "Libres los dos"
                   : isFreeTime
-                    ? `Libres a la vez en ${sitioDelRato}${labelOwners.length ? ` · ${labelOwners.join(" · ")}` : ""}`
+                    ? `${esVentanaLarga ? "Varios días libres seguidos" : "Libres a la vez"} en ${sitioDelRato}${labelOwners.length ? ` · ${labelOwners.join(" · ")}` : ""}`
                     : inCity
                     ? `Coincidencia en ${primaryMatch.city || "la ciudad"}${group.airports ? ` (${group.airports.join(" / ")})` : ""}`
                     : labels[primaryMatch.type] || category}
               </p>
+              {/* El rato que cruza la medianoche se explica día a día: así
+                  se ve qué parte es del 1 y qué parte del 2 sin tener que
+                  partir el rato en dos tarjetas. */}
+              {isFreeTime && (primaryMatch.freeDays?.length || 0) > 1 && (
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  {primaryMatch.freeDays
+                    .map(
+                      (part) =>
+                        `${formatShortDate(part.localDate)} ${horaCorta(part.startAt, timeZone)}–${part.endAt === part.startAt ? "" : horaCorta(part.endAt, timeZone)}`,
+                    )
+                    .join(" · ")}
+                </p>
+              )}
               {/* Dos aeropuertos de la misma ciudad es una coincidencia débil:
                   hay que decirlo, no esconderlo detrás de "en París". */}
               {group.confidence === "weak" && !isDayOff && (
@@ -520,9 +561,7 @@ function UnifiedMatchCard({ group, colorFor, timeZone }) {
                     dos ratos y el mayor es el que se puede aprovechar de
                     verdad. Decir «dura 22 h» era sumar los dos y saltarse el
                     vuelo que va en medio. */}
-                {isFreeTime && primaryMatch.freeSlots?.length > 1
-                  ? `${primaryMatch.freeSlots.length} ratos · el mayor ${formatDuration(primaryMatch.distanceMinutes)}`
-                  : `Dura ${formatDuration(primaryMatch.distanceMinutes)}`}
+                {`Dura ${formatDuration(primaryMatch.distanceMinutes)}`}
               </span>
             )}
           </div>
