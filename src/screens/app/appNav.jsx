@@ -1,7 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BarChart3, CalendarDays, Clock3, Download, Globe2, Menu, Plus, Settings, Users, X } from "lucide-react";
 import { AlertDot, ProfileMenuMark } from "../../components/shared";
-import { describeTimeZone, describeTimeZonePreference } from "../../lib/displayTime";
+import {
+  describeHoursBadge,
+  describeTimeZone,
+  describeTimeZonePreference,
+  isLocalMode,
+} from "../../lib/displayTime";
 
 export function TimeZoneSelector({
   timeZonePreference = "base",
@@ -93,6 +98,30 @@ export function TimeZoneSelector({
   );
 }
 
+/**
+ * De qué zona son las horas que se ven en el calendario.
+ *
+ * Vivía en la cabecera del calendario, y ahí empujaba hacia abajo todo el
+ * contenido en cada pantalla. Ahora va donde no ocupa el alto de la vista: en
+ * el panel de la izquierda en escritorio y en una franja fina encima de la
+ * barra inferior en compacto.
+ *
+ * Solo tiene sentido con el calendario delante y los horarios activados.
+ */
+export function TimeZoneNotice({ display, preference, className = "" }) {
+  if (!display) return "";
+  const local = isLocalMode(preference);
+  return (
+    <div
+      role="status"
+      className={`flex items-center gap-1.5 rounded-[10px] border px-2 py-1.5 text-[11px] leading-tight ${local ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200" : "border-black/[.06] bg-white text-slate-600 dark:border-white/[.08] dark:bg-[#14171A] dark:text-slate-300"} ${className}`}
+    >
+      <Globe2 size={13} className={`shrink-0 ${local ? "text-amber-500 dark:text-amber-400" : "text-slate-400"}`} />
+      <span className="min-w-0 truncate font-semibold">{display}</span>
+    </div>
+  );
+}
+
 export function AppNav({
   active,
   setActive,
@@ -104,9 +133,30 @@ export function AppNav({
   onTimeZoneChange,
   onLogout,
   syncFailure = null,
+  showTimeZoneNotice = false,
 }) {
   const [compactMenuOpen, setCompactMenuOpen] = useState(false);
   const hasSyncFailure = Boolean(syncFailure);
+  // La frase es la misma para las dos ubicaciones: en Local cada hora va en la
+  // zona de su aeropuerto, así que no se nombra ciudad.
+  const avisoZona = describeHoursBadge({}, timeZonePreference || "base", {
+    baseIata,
+    baseTimeZone,
+    displayTimeZone,
+  });
+  // Los horarios se pueden activar desde esta misma barra o desde la cabecera
+  // del calendario, así que el estado llega por evento y no por prop: montarlo
+  // en App obligaría a subir y bajar el estado por toda la jerarquía.
+  const [timesVisible, setTimesVisible] = useState(false);
+  useEffect(() => {
+    const onTimes = (event) => setTimesVisible(Boolean(event.detail));
+    window.addEventListener("calendar:times-visible", onTimes);
+    return () => window.removeEventListener("calendar:times-visible", onTimes);
+  }, []);
+  const avisoVisible =
+    (showTimeZoneNotice || timesVisible) &&
+    (active === "calendar" || active === "compare") &&
+    Boolean(avisoZona);
   const items = [
     ["calendar", CalendarDays, "Calendario"],
     ["summary", BarChart3, "Resumen"],
@@ -139,6 +189,15 @@ export function AppNav({
           ))}
         </nav>
         <div className="mt-auto">
+          {/* El aviso va aquí arriba, pegado a los botones, y no en la
+              cabecera del calendario: así no empuja el contenido hacia abajo. */}
+          {avisoVisible && (
+            <TimeZoneNotice
+              display={avisoZona}
+              preference={timeZonePreference}
+              className="mb-3"
+            />
+          )}
           {(active === "calendar" || active === "compare") && (
             <>
               <div className={`mb-3 grid gap-2 ${active === "calendar" ? "grid-cols-3" : "grid-cols-2"}`}>
@@ -164,6 +223,16 @@ export function AppNav({
 
   return (
     <>
+      {/* En compacto, el hueco entre el calendario y la barra: una franja fina
+          pegada a la barra. No resta alto útil porque va encima del padding
+          inferior que el calendario ya dejaba libre. */}
+      {avisoVisible && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 px-3 lg:hidden">
+          <div className="mx-auto max-w-md">
+            <TimeZoneNotice display={avisoZona} preference={timeZonePreference} />
+          </div>
+        </div>
+      )}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-black/[.08] bg-white/90 px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl dark:border-white/[.08] dark:bg-[#101216]/90 lg:hidden">
         <div className="mx-auto grid max-w-md grid-cols-3 items-center">
           <div className="justify-self-start"><ProfileMenuMark compact alert={hasSyncFailure} onOpenSummary={() => setActive("summary")} onOpenSettings={() => setActive("settings")} onLogout={onLogout} /></div>

@@ -241,13 +241,19 @@ export function CalendarView({
   // La preferencia llega como prop; el perfil es el respaldo para las pantallas
   // que monten el calendario sin pasarla (la vista pública, por ejemplo).
   const preferencia = timeZonePreference || profile?.displayTimeZone || "base";
-  // La zona del calendario entero. No depende del evento abierto: la banda de
-  // la cabecera habla de todas las horas de la pantalla, no de una.
-  const zonaCalendario = describeHoursBadge({}, preferencia, {
-    baseIata: profile?.base,
-    baseTimeZone: getAirportTimeZone(profile?.base),
-    displayTimeZone: timeZone,
-  });
+  // El aviso de la zona vive en AppNav (panel de la izquierda en escritorio,
+  // franja sobre la barra inferior en compacto): en la cabecera empujaba todo
+  // el contenido hacia abajo. Al nav solo le llega si los horarios están
+  // visibles, que es cuando la zona importa.
+  useEffect(() => {
+    // La clase se toma de la ventana: en un entorno con varias ventanas (tests
+    // con jsdom, por ejemplo) el CustomEvent global no es el del destino y
+    // dispatchEvent lo rechaza.
+    const Evento = window.CustomEvent || CustomEvent;
+    window.dispatchEvent(
+      new Evento("calendar:times-visible", { detail: Boolean(showSlabTimes) }),
+    );
+  }, [showSlabTimes]);
   // La del modal, que sí es de un evento concreto: en Local puede ser la de su
   // origen y no la del calendario.
   const zonaGalleta = describeHoursBadge(selected || {}, preferencia, {
@@ -430,26 +436,9 @@ export function CalendarView({
   return (
     <div className={`${view === "mes" ? "flex h-[100dvh] flex-col overflow-hidden" : ""} mx-auto max-w-[1500px] px-3 pb-24 pt-3 sm:px-5 lg:px-7 lg:pb-8 lg:pt-5`}>
       <div ref={view === "agenda" ? agendaHeaderRef : undefined} className={`${view === "mes" ? "shrink-0" : ""} ${view === "agenda" ? "sticky top-0 z-20 -mx-3 bg-[#F5F6F8] px-3 pb-2 pt-3 dark:bg-[#090B10] sm:-mx-5 sm:px-5 lg:-mx-7 lg:px-7" : ""}`}>
-        {/* Con Horarios activado, las horas del calendario ya no son todas de
-            la misma zona si se está en modo Local. Antes no había forma de
-            saberlo en pantalla; este aviso lo deja claro y se queda pegado
-            arriba mientras se hace scroll. */}
-        {showSlabTimes && (
-          <div
-            className={`mt-2 flex items-center gap-2 rounded-[12px] border px-3 py-1.5 text-xs ${
-              isLocalMode(preferencia)
-                ? "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200"
-                : "border-black/[.06] bg-white text-slate-600 dark:border-white/[.08] dark:bg-[#14171A] dark:text-slate-300"
-            }`}
-            role="status"
-          >
-            <Globe2 size={14} className="shrink-0" />
-            <span className="min-w-0 truncate">
-              {zonaCalendario}
-            </span>
-          </div>
-        )}
-        <div className="mt-5 flex flex-wrap items-end justify-between gap-3 sm:mt-7">
+        {/* Sin el aviso de zona encima: ahora vive en AppNav, así que aquí no
+            hay nada que empuje el mes hacia abajo. */}
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <div className="flex items-center gap-0">
               <button
