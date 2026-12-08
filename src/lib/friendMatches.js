@@ -201,6 +201,42 @@ function airportPresences(user, periodStart, periodEnd) {
     });
   });
 
+  // ── Dónde está cuando no vuela ──
+  //
+  // La base no es solo un sitio donde se aterriza: es donde se está el resto
+  // del tiempo. Sin esto, dos personas que no compartían aeropuerto salían con
+  // ratos libres en común aunque una estuviera en Ibiza y la otra en Madrid.
+  //
+  // No es una presencia de aeropuerto (no se está en la terminal), así que
+  // lleva su propio contexto y nunca genera una tarjeta de «escala».
+  if (homeIata !== null) {
+    // Los huecos entre llegadas y salidas son los ratos en casa. Se calculan
+    // recortando lo que ya ocupa la agenda, para no solapar con los vuelos.
+    const occupied = presences
+      .map((presence) => ({ startAt: presence.startAt, endAt: presence.endAt }))
+      .sort((left, right) => left.startAt - right.startAt);
+    let cursor = periodStart;
+    occupied.forEach((span) => {
+      if (span.startAt > cursor) {
+        push("home", homeIata, cursor, span.startAt, {
+          event: null,
+          eventKey: `home-${homeIata}-${cursor}`,
+          flightNumber: "",
+          context: "home",
+        });
+      }
+      cursor = Math.max(cursor, span.endAt);
+    });
+    if (cursor < limiteDuro) {
+      push("home", homeIata, cursor, limiteDuro, {
+        event: null,
+        eventKey: `home-${homeIata}-${cursor}`,
+        flightNumber: "",
+        context: "home",
+      });
+    }
+  }
+
   return presences;
 }
 
@@ -574,22 +610,18 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
     });
   });
 
-  // ── Ratos libres en común ──
-  // El día entero libre es el caso fácil. Pero el día 2 de diciembre una
-  // persona libra entera y la otra vuela 14:50→16:15: comparten la mañana y la
-  // tarde-noche. Eso no salía en ninguna parte porque el día se tachaba entero
-  // en cuanto había un vuelo.
+  // ── Ratos libres, **en el mismo sitio** ──
   //
-  // Se compara por día y para todas las personas a la vez: si tres libran el
-  // mismo rato es un hueco con tres personas, no tres huecos.
-  // Un rato libre en común solo es noticia si **lo corta el trabajo** de
-  // alguien. Si nadie trabaja ese día en todo el rato, los dos están libres
-  // todo el día y eso ya lo cuenta la tarjeta de día libre (o el calendario).
+  // Aquí estaba el fallo de fondo: se cruzaban los ratos libres de cada uno
+  // sin mirar dónde estaba. El día 1 de diciembre Swiftair volaba MAD-PMI,
+  // PMI-IBZ e IBZ-MAD, y el rato de 07:35 a 22:15 salía como «libre en común»
+  // aunque lo pasaba en Ibiza. Estar libre no sirve de nada si el otro está a
+  // mil kilómetros.
   //
-  // Con el criterio anterior («comparte casi todo lo que tiene libre»), el día
-  // 2 de diciembre desaparecía: el que libra entero solo comparte el 61 % del
-  // día de quien vuela, y 61 % no llegaba al 80 %. La pregunta correcta no es
-  // qué fracción comparten, sino si hay una barrera de trabajo en medio.
+  // Ahora cada persona está en un sitio concreto en cada instante (su base o
+  // un aeropuerto de paso), y solo hay coincidencia cuando **los dos están en
+  // el mismo sitio** y ninguno trabaja. Es lo mismo que ya se hacía con las
+  // escalas, pero aplicado al tiempo libre.
   const MIN_FREE_TOGETHER_MINUTES = 120;
   const daysInMonth = new Date(year, month, 0).getDate();
   if (people.length >= 2) {
@@ -599,122 +631,175 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
         freeSlotsOf(person.user, year, month, timeZone),
       ]),
     );
+
+    // Cómo se llama el sitio donde está cada uno, por tramo. `home` es la base
+    // (vive ahí); `arrival`/`connection`/`firma` es un aeropuerto de paso.
+    const lugarDe = (presence) => {
+      if (presence.context === "home") return { iata: presence.airportIata, enCasa: true };
+      const iata = normalizeIata(presence.airportIata);
+      const esBase = iata !== null && iata === normalizeIata(presence.user.base);
+      return { iata, enCasa: esBase };
+    };
+
     for (let day = 1; day <= daysInMonth; day += 1) {
-      const common = intersect(
-        people.map((person) => slotsByUser.get(person.user.id).get(day) || []),
-      );
       const dayStart = new Date(
         zonedDateTimeToUtc({ year, month, day }, "00:00", timeZone),
       ).getTime();
       const dayEnd = new Date(
         zonedDateTimeToUtc({ year, month, day: day + 1 }, "00:00", timeZone),
       ).getTime();
-      // Un rato libre en común solo cuenta si es un rato, no un hueco de diez
-      // minutos, y si no es el día entero (eso ya lo cuenta la tarjeta de día
-      // libre completo, con su etiqueta de vacaciones). Y solo si de verdad se
-      // comparte casi todo lo que uno de los dos tiene libre: el rato que le
-      // sobra a quien también libraba por la mañana no es una coincidencia.
-      const relevantes = common
-        .map((gap) => ({
-          startAt: Math.max(gap.startAt, dayStart),
-          endAt: Math.min(gap.endAt, dayEnd),
-        }))
-        .filter((gap) => {
-          const minutos = Math.round((gap.endAt - gap.startAt) / 60000);
-          if (minutos < MIN_FREE_TOGETHER_MINUTES) return false;
-          const esTodoElDia = gap.startAt <= dayStart && gap.endAt >= dayEnd;
-          // Nadie trabaja en todo el rato: o es el día entero (tarjeta de día
-          // libre) o es un día vacío.
-          if (esTodoElDia) return false;
-          // ¿El rato lo corta el trabajo de alguien? Si no, no hay nada que
-          // contar: los huecos libres de cada uno simplemente se solapan.
-          return people.some(({ user }) => {
-            const propios = slotsByUser.get(user.id).get(day) || [];
-            const librePropio = propios.some(
-              (own) => own.startAt <= gap.startAt && own.endAt >= gap.endAt,
-            );
-            return !librePropio || propios.length > 1;
-          });
-        });
-      if (!relevantes.length) continue;
 
-      const descansos = people.flatMap(({ user }) =>
-        (user.events || []).filter(
-          (event) => !isWorkEvent(event) && Number(event.day) === day,
-        ),
-      );
-      const labels = [
-        ...new Set(
-          descansos
-            .map((event) => String(event.label || "").trim())
-            .filter(Boolean),
-        ),
-      ];
-      // La etiqueta es de una agenda concreta: «VA» es de quien tiene
-      // vacaciones, no de los dos. Sin dueño, la tarjeta decía «Libres a la
-      // vez · VA» como si los dos estuvieran de vacaciones.
-      const labelsByUser = {};
-      people.forEach(({ user }) => {
-        const propias = (user.events || [])
-          .filter((event) => !isWorkEvent(event) && Number(event.day) === day)
-          .map((event) => String(event.label || "").trim())
-          .filter(Boolean);
-        if (propias.length) labelsByUser[user.id] = [...new Set(propias)];
+      // Por cada persona, los ratos libres de ese día partidos por el sitio en
+      // que los pasa.
+      const libresPorSitio = people.map((person) => {
+        const huecos = (slotsByUser.get(person.user.id).get(day) || [])
+          .map((gap) => ({
+            startAt: Math.max(gap.startAt, dayStart),
+            endAt: Math.min(gap.endAt, dayEnd),
+          }))
+          .filter((gap) => gap.endAt > gap.startAt);
+
+        return huecos.flatMap((hueco) => {
+          const trozos = [];
+          let cursor = hueco.startAt;
+          person.presences
+            .filter((presence) => presence.endAt > hueco.startAt && presence.startAt < hueco.endAt)
+            .sort((left, right) => left.startAt - right.startAt)
+            .forEach((presence) => {
+              const desde = Math.max(cursor, presence.startAt);
+              const hasta = Math.min(hueco.endAt, presence.endAt);
+              if (hasta > desde) {
+                trozos.push({
+                  startAt: desde,
+                  endAt: hasta,
+                  ...lugarDe(presence),
+                  person,
+                });
+                cursor = Math.max(cursor, hasta);
+              }
+            });
+          // Un rato sin presencia conocida no se puede situar: no cuenta.
+          return trozos;
+        });
       });
 
-      // Una tarjeta por día con todos sus ratos dentro. El día 2 de diciembre
-      // tiene dos (la mañana y la tarde-noche): una tarjeta con los dos, no
-      // dos tarjetas sueltas que parecen dos días distintos.
-      matches.push({
-        type: "shared_free_time",
-        locationType: "freetime",
-        confidence: REAL_CONFIDENCE,
-        // Fecha local del día, no el ISO cortado: en Madrid el día 5 empieza a
-        // las 23:00 UTC del 4.
-        localDate: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
-        airportIata: null,
-        airportCity: null,
-        city: null,
-        day,
-        labels,
-        labelsByUser,
-        // La ventana va del primer rato al último. La duración **no** se suma:
-        // el día 2 de diciembre son 14 h 50 por la mañana y 7 h 45 por la
-        // noche, pero entre medias hay un vuelo de 1 h 25. Sumarlas daba «Dura
-        // 22 h 35 min», que es mentira: no estuvieron juntos 22 h seguidas.
-        // Manda el tramo más largo; los demás van en `freeSlots`.
-        startedAt: new Date(relevantes[0].startAt).toISOString(),
-        endedAt: new Date(
-          relevantes[relevantes.length - 1].endAt,
-        ).toISOString(),
-        distanceMinutes: relevantes.reduce(
-          (longest, gap) =>
-            Math.max(longest, Math.round((gap.endAt - gap.startAt) / 60000)),
-          0,
-        ),
-        freeSlots: relevantes.map((gap) => ({
-          startAt: new Date(gap.startAt).toISOString(),
-          endAt: new Date(gap.endAt).toISOString(),
-        })),
-        participants: people.map(({ user }) => ({
-          id: user.id,
-          username: user.username,
-          role: "free",
-          event:
-            (user.events || []).find(
-              (event) => !isWorkEvent(event) && Number(event.day) === day,
-            ) || null,
-          at: new Date(relevantes[0].startAt).toISOString(),
-          presenceStartedAt: new Date(relevantes[0].startAt).toISOString(),
-          presenceEndedAt: new Date(
-            relevantes[relevantes.length - 1].endAt,
-          ).toISOString(),
-          continuedIntoMatch: false,
-          flightNumber: "",
-          route: "",
-        })),
-        users: people.map(({ user }) => user),
-        events: descansos,
+      // Agrupar por sitio y cruzar a todas las personas a la vez: si tres
+      // coinciden en el mismo sitio es un hueco con tres personas.
+      const sitios = new Map();
+      libresPorSitio.forEach((trozos) =>
+        trozos.forEach((trozo) => {
+          if (!trozo.iata) return;
+          if (!sitios.has(trozo.iata)) sitios.set(trozo.iata, new Map());
+          const porPersona = sitios.get(trozo.iata);
+          if (!porPersona.has(trozo.person.user.id)) {
+            porPersona.set(trozo.person.user.id, []);
+          }
+          porPersona.get(trozo.person.user.id).push(trozo);
+        }),
+      );
+
+      sitios.forEach((porPersona, iata) => {
+        // Hace falta que estén todos: es una coincidencia de grupo.
+        if (porPersona.size < people.length) return;
+        const common = intersect(
+          people.map((person) => porPersona.get(person.user.id) || []),
+        );
+        const relevantes = common.filter((gap) => {
+          const minutos = Math.round((gap.endAt - gap.startAt) / 60000);
+          if (minutos < MIN_FREE_TOGETHER_MINUTES) return false;
+          // El día entero libre ya tiene su propia tarjeta (o es un día vacío
+          // en el que no hace falta decir nada).
+          if (gap.startAt <= dayStart && gap.endAt >= dayEnd) return false;
+          // Si están los dos de paso en el mismo aeropuerto, eso ya lo cuenta
+          // la tarjeta de escala. Repetirlo como «rato libre» es la misma
+          // situación dos veces: el 29 en CDG salía en las dos listas.
+          const yaEsEscala = people.every((person) =>
+            person.presences.some(
+              (presence) =>
+                presence.airportIata === iata &&
+                presence.context !== "home" &&
+                presence.startAt <= gap.startAt &&
+                presence.endAt >= gap.endAt,
+            ),
+          );
+          return !yaEsEscala;
+        });
+        if (!relevantes.length) return;
+
+        const descansos = people.flatMap(({ user }) =>
+          (user.events || []).filter(
+            (event) => !isWorkEvent(event) && Number(event.day) === day,
+          ),
+        );
+        const labels = [
+          ...new Set(
+            descansos
+              .map((event) => String(event.label || "").trim())
+              .filter(Boolean),
+          ),
+        ];
+        // La etiqueta es de una agenda concreta: «VA» es de quien tiene
+        // vacaciones, no de los dos.
+        const labelsByUser = {};
+        people.forEach(({ user }) => {
+          const propias = (user.events || [])
+            .filter((event) => !isWorkEvent(event) && Number(event.day) === day)
+            .map((event) => String(event.label || "").trim())
+            .filter(Boolean);
+          if (propias.length) labelsByUser[user.id] = [...new Set(propias)];
+        });
+
+        const enCasa = iata === normalizeIata(people[0].user.base)
+          && people.every(({ user }) => iata === normalizeIata(user.base));
+
+        matches.push({
+          type: "shared_free_time",
+          locationType: "freetime",
+          confidence: REAL_CONFIDENCE,
+          // Fecha local del día, no el ISO cortado: en Madrid el día 5 empieza
+          // a las 23:00 UTC del 4.
+          localDate: `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+          // El sitio donde coinciden. Si es la base de los dos, se dice.
+          airportIata: iata,
+          airportCity: getAirportCity(iata) || iata,
+          city: getAirportCity(iata) || iata,
+          enCasa,
+          day,
+          labels,
+          labelsByUser,
+          // La ventana va del primer rato al último. La duración **no** se
+          // suma: entre dos ratos puede haber un vuelo, y sumarlos decía «Dura
+          // 22 h 35 min» cuando eran 14 h 50 y 7 h 45 separadas.
+          startedAt: new Date(relevantes[0].startAt).toISOString(),
+          endedAt: new Date(relevantes[relevantes.length - 1].endAt).toISOString(),
+          distanceMinutes: relevantes.reduce(
+            (longest, gap) =>
+              Math.max(longest, Math.round((gap.endAt - gap.startAt) / 60000)),
+            0,
+          ),
+          freeSlots: relevantes.map((gap) => ({
+            startAt: new Date(gap.startAt).toISOString(),
+            endAt: new Date(gap.endAt).toISOString(),
+          })),
+          participants: people.map(({ user }) => ({
+            id: user.id,
+            username: user.username,
+            role: "free",
+            event:
+              (user.events || []).find(
+                (event) => !isWorkEvent(event) && Number(event.day) === day,
+              ) || null,
+            at: new Date(relevantes[0].startAt).toISOString(),
+            presenceStartedAt: new Date(relevantes[0].startAt).toISOString(),
+            presenceEndedAt: new Date(relevantes[relevantes.length - 1].endAt).toISOString(),
+            continuedIntoMatch: false,
+            flightNumber: "",
+            route: "",
+            airportIata: iata,
+          })),
+          users: people.map(({ user }) => user),
+          events: descansos,
+        });
       });
     }
   }

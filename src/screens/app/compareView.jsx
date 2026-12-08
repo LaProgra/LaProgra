@@ -458,6 +458,16 @@ function UnifiedMatchCard({ group, colorFor, timeZone }) {
   const showDuration = !isDayOff;
   /* Etiquetas de descanso con su dueño: «VA (Pedro)». Sin el dueño, «VA» se
    * lee como si los dos estuvieran de vacaciones. */
+  /* Dónde están cuando coinciden. Un rato libre solo vale si es en el mismo
+   * sitio: el 1 de diciembre salía un rato de 07:35 a 22:15 que uno se pasaba
+   * en Ibiza. Si es la base de los dos, se dice, porque es la mitad de la
+   * gracia («estáis los dos en casa»). */
+  const sitioDelRato = isFreeTime
+    ? primaryMatch.enCasa
+      ? `${primaryMatch.airportIata} (vuestra base)`
+      : primaryMatch.airportIata || primaryMatch.city || "el mismo sitio"
+    : null;
+
   const labelOwners = Object.entries(group.labelsByUser || {})
     .map(([id, valores]) => {
       const nombre = people.find((person) => person.id === id)?.username;
@@ -477,9 +487,11 @@ function UnifiedMatchCard({ group, colorFor, timeZone }) {
                   : isFreeTime && primaryMatch.freeSlots?.length > 1
                     // Un día con el rato partido no es «00:00 → 24:00»: son
                     // dos tramos, y el que queda en medio es justo el vuelo.
-                    ? primaryMatch.freeSlots
+                    ? // Con el día en el título: sin él, «00:00–03:50» no dice
+                      // de qué día es y se confunde con la tarjeta de al lado.
+                      `${formatShortRange(group.date, group.dateEnd)}, ${primaryMatch.freeSlots
                         .map((slot) => `${horaCorta(slot.startAt, timeZone)}–${horaCorta(slot.endAt, timeZone)}`)
-                        .join(" · ")
+                        .join(" · ")}`
                     : `${formatDateTime(primaryMatch.startedAt, timeZone)} → ${formatDateTime(primaryMatch.endedAt, timeZone)}`}
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -488,7 +500,7 @@ function UnifiedMatchCard({ group, colorFor, timeZone }) {
                     ? `Libres los dos · ${labelOwners.join(" · ")}`
                     : "Libres los dos"
                   : isFreeTime
-                    ? `Libres a la vez${labelOwners.length ? ` · ${labelOwners.join(" · ")}` : ""}`
+                    ? `Libres a la vez en ${sitioDelRato}${labelOwners.length ? ` · ${labelOwners.join(" · ")}` : ""}`
                     : inCity
                     ? `Coincidencia en ${primaryMatch.city || "la ciudad"}${group.airports ? ` (${group.airports.join(" / ")})` : ""}`
                     : labels[primaryMatch.type] || category}
