@@ -173,9 +173,39 @@ const cardClass =
 
 /* Tipo de coincidencia a partir de su grupo / marcador. */
 const kindOf = (item) =>
-  item.flight ? "flight" : item.city ? "city" : item.dayoff ? "dayoff" : "airport";
+  item.kind === "flight" || item.kind === "city" || item.kind === "dayoff"
+    ? item.kind
+    : "airport";
+
+/* Icono y colores de cada tipo de coincidencia.
+ *
+ * Las galletas de la lista usaban solo `flight` y `city`, así que todo lo
+ * demás —días libres incluidos— caía en el azul de «Escala» con una torre de
+ * control. La leyenda decía una cosa y las galletas otra. */
+const KIND_STYLES = {
+  flight: { icon: Plane, active: "bg-violet-600 text-white", idle: "bg-violet-50 text-violet-700 dark:bg-violet-950/25 dark:text-violet-300" },
+  city: { icon: House, active: "bg-amber-600 text-white", idle: "bg-amber-50 text-amber-800 dark:bg-amber-950/25 dark:text-amber-200" },
+  dayoff: { icon: Sun, active: "bg-emerald-600 text-white", idle: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/25 dark:text-emerald-300" },
+  airport: { icon: TowerControl, active: "bg-blue-600 text-white", idle: "bg-blue-50 text-blue-700 dark:bg-blue-950/25 dark:text-blue-300" },
+};
 
 /* ───────────── Piezas pequeñas ───────────── */
+
+/* Galletas de la lista: una por día y sitio, con su tipo y cuántas coinciden.
+ *
+ * Vive fuera del componente para poder probarse sin montar la pantalla entera,
+ * que necesita sesión y amigos. */
+export function buildMarkers(groups = []) {
+  return (groups || []).map((group) => ({
+    key: group.key,
+    kind: group.locationType,
+    // Las galletas dicen de qué son: una fecha suelta en azul no se distingue
+    // de una escala, y el día con tres coincidencias tampoco dice de qué son
+    // las tres.
+    count: group.matches.length,
+    label: formatShortRange(group.date, group.dateEnd),
+  }));
+}
 
 function Avatar({ username, palette, size = "md" }) {
   const sizes = {
@@ -307,7 +337,15 @@ function participantExplanation(person, match) {
   }
   if (match.locationType === "airport") {
     const airport = person.airportIata || match.airportIata || "el aeropuerto";
-    const action = person.role === "firma" ? `Firma en ${airport}` : `Llega a ${airport}`;
+    // Tres situaciones distintas: firmar antes de volar, esperar una conexión
+    // en el mismo aeropuerto y estar de paso entre dos vuelos. Llamarlas todas
+    // «llega a» es lo que hacía ilegible la lista.
+    const action =
+      person.role === "firma"
+        ? `Firma en ${airport}`
+        : person.role === "connection"
+          ? `De paso en ${airport}`
+          : `Llega a ${airport}`;
     const flight = person.flightNumber || "Actividad";
     return `${action} · ${flight}${person.route ? ` · ${person.route}` : ""}`;
   }
@@ -768,15 +806,7 @@ function CompareBody({
     ? allGroups.filter((group) => group.key === activeGroup)
     : allGroups;
 
-  const markers = allGroups.map((group) => ({
-    key: group.key,
-    flight: group.locationType === "flight",
-    city: group.locationType === "city",
-    dayoff: group.locationType === "dayoff",
-    label: group.matches.length > 1
-      ? `${formatShortRange(group.date, group.dateEnd)} · ${group.matches.length}`
-      : formatShortRange(group.date, group.dateEnd),
-  }));
+  const markers = buildMarkers(allGroups);
 
   /* Tipos de coincidencia presentes este mes: alimentan la leyenda. */
   const legendKinds = useMemo(
@@ -1230,11 +1260,9 @@ function CompareBody({
                     <Legend kinds={legendKinds} />
                     <div className="mt-3 flex flex-wrap gap-2">
                       {markers.map((marker) => {
-                        const Icon = marker.flight
-                          ? Plane
-                          : marker.city
-                            ? House
-                            : TowerControl;
+                        const kind = kindOf(marker);
+                        const { icon: Icon, active: activeTone, idle } =
+                          KIND_STYLES[kind];
                         const active = activeGroup === marker.key;
                         return (
                           <button
@@ -1245,21 +1273,18 @@ function CompareBody({
                               setActiveGroup(active ? null : marker.key)
                             }
                             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${focusRing} ${
-                              active
-                                ? marker.flight
-                                  ? "bg-violet-600 text-white"
-                                  : marker.city
-                                    ? "bg-amber-600 text-white"
-                                    : "bg-blue-600 text-white"
-                                : marker.flight
-                                  ? "bg-violet-50 text-violet-700 dark:bg-violet-950/25 dark:text-violet-300"
-                                  : marker.city
-                                    ? "bg-amber-50 text-amber-800 dark:bg-amber-950/25 dark:text-amber-200"
-                                    : "bg-blue-50 text-blue-700 dark:bg-blue-950/25 dark:text-blue-300"
+                              active ? activeTone : idle
                             }`}
                           >
                             <Icon size={13} aria-hidden="true" />
                             {marker.label}
+                            <span className="font-normal opacity-80">
+                              {marker.kind === "dayoff"
+                                ? MATCH_CATEGORIES.dayoff
+                                : marker.count > 1
+                                  ? `${MATCH_CATEGORIES[kind]} · ${marker.count}`
+                                  : MATCH_CATEGORIES[kind]}
+                            </span>
                           </button>
                         );
                       })}
