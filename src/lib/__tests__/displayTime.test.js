@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  describeHoursBadge,
   describeTimeZone,
   describeTimeZonePreference,
   formatTimeForPreference,
@@ -158,18 +159,18 @@ describe("indicador +1D", () => {
 describe("nombres legibles", () => {
   it("da una ciudad y el desfase, no una ruta de zona", () => {
     expect(describeTimeZone(MAD, new Date("2026-12-02T12:00:00Z"))).toBe(
-      "Madrid (UTC+1)",
+      "Madrid (UTC + 1)",
     );
     // UTC se queda en "UTC": añadirle "(UTC+0)" sería ruido.
     expect(describeTimeZone("UTC", new Date("2026-12-02T12:00:00Z"))).toBe("UTC");
     expect(describeTimeZone(LGW, new Date("2026-12-02T12:00:00Z"))).toBe(
-      "Londres (UTC+0)",
+      "Londres (UTC + 0)",
     );
   });
 
   it("en verano el desfase cambia", () => {
     expect(describeTimeZone(MAD, new Date("2026-07-02T12:00:00Z"))).toBe(
-      "Madrid (UTC+2)",
+      "Madrid (UTC + 2)",
     );
   });
 });
@@ -209,5 +210,70 @@ describe("resumen de la preferencia", () => {
     expect(isLocalMode("local")).toBe(true);
     expect(isLocalMode("LOCAL")).toBe(true);
     expect(isLocalMode("base")).toBe(false);
+  });
+});
+
+describe("galleta del modal", () => {
+  const firma = {
+    ...vuelo,
+    firmaAt: "2026-12-02T12:40:00.000Z",
+  };
+
+  it("en base, una frase corta con ciudad y desfase", () => {
+    expect(
+      describeHoursBadge(firma, "base", {
+        baseIata: "BCN",
+        displayTimeZone: MAD,
+      }),
+    ).toBe("Horario de Madrid (UTC + 1)");
+  });
+
+  it("no repite el código de la base ni añade una segunda línea", () => {
+    const badge = describeHoursBadge(firma, "base", {
+      baseIata: "BCN",
+      displayTimeZone: MAD,
+    });
+    expect(badge).not.toContain("BCN");
+    expect(badge).not.toContain("Hora de la base");
+    expect(badge.split("\n")).toHaveLength(1);
+  });
+
+  it("en UTC lo dice sin adornos", () => {
+    expect(describeHoursBadge(firma, "UTC", { displayTimeZone: "UTC" })).toBe(
+      "Horario de UTC",
+    );
+  });
+
+  it("en otro, la zona elegida", () => {
+    expect(
+      describeHoursBadge(firma, "America/New_York", {
+        displayTimeZone: "America/New_York",
+      }),
+    ).toBe("Horario de Nueva York (UTC - 5)");
+  });
+
+  it("en local usa el aeropuerto de la firma", () => {
+    // La firma es en el origen, BCN -> Madrid.
+    expect(
+      describeHoursBadge(firma, "local", { displayTimeZone: MAD }),
+    ).toBe("Horario de Madrid (UTC + 1)");
+  });
+
+  it("en local sin firma usa el de la salida", () => {
+    expect(
+      describeHoursBadge(vuelo, "local", { displayTimeZone: MAD }),
+    ).toBe("Horario de Madrid (UTC + 1)");
+  });
+
+  it("en verano el desfase cambia", () => {
+    const verano = { ...firma, firmaAt: "2026-07-02T12:40:00.000Z" };
+    const badge = describeHoursBadge(verano, "base", { displayTimeZone: MAD });
+    expect(badge).toBe("Horario de Madrid (UTC + 2)");
+  });
+
+  it("no depende de que el evento tenga firma para no romperse", () => {
+    expect(describeHoursBadge({}, "base", { displayTimeZone: MAD })).toBe(
+      "Horario de Madrid (UTC + 1)",
+    );
   });
 });
