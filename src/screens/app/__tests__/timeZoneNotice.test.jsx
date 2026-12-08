@@ -84,11 +84,12 @@ describe("el aviso de zona no ocupa la cabecera", () => {
     );
 
   it("en escritorio va dentro del panel de la izquierda", async () => {
-    await montar({ desktop: true });
+    // En Local: en Base y UTC el selector ya dice la zona y el aviso no sale.
+    await montar({ desktop: true, timeZonePreference: "local" });
     await avisarHorarios();
     const nodo = aviso();
     expect(nodo, "el aviso debe estar en el panel").toBeTruthy();
-    expect(nodo.textContent).toContain("Horario de Madrid (UTC + 1)");
+    expect(nodo.textContent).toContain("Horario local");
     // Dentro del <aside>, que es la columna de la izquierda.
     expect(nodo.closest("aside")).toBeTruthy();
     // Y por encima de los botones: el aviso se lee antes de actuar.
@@ -102,7 +103,7 @@ describe("el aviso de zona no ocupa la cabecera", () => {
   });
 
   it("en compacto va en una franja sobre la barra inferior", async () => {
-    await montar({ desktop: false });
+    await montar({ desktop: false, timeZonePreference: "local" });
     await avisarHorarios();
     const nodo = aviso();
     expect(nodo, "el aviso debe estar en la franja").toBeTruthy();
@@ -114,7 +115,7 @@ describe("el aviso de zona no ocupa la cabecera", () => {
   });
 
   it("sin horarios activados no aparece", async () => {
-    await montar({ desktop: true });
+    await montar({ desktop: true, timeZonePreference: "local" });
     await act(async () => {
       window.dispatchEvent(
         new dom.window.CustomEvent("calendar:times-visible", { detail: false }),
@@ -130,8 +131,26 @@ describe("el aviso de zona no ocupa la cabecera", () => {
     expect(aviso().textContent).not.toContain("Madrid");
   });
 
+  it("en Base, UTC y Otro no se enseña: el selector ya lo dice", async () => {
+    // "Base (BCN)" y "UTC" ya están en el selector. Repetirlos en una segunda
+    // línea encima de los botones es ruido, no información.
+    for (const preferencia of ["base", "UTC", "America/New_York"]) {
+      await montar({ desktop: true, timeZonePreference: preferencia });
+      await avisarHorarios();
+      expect(aviso(), `no debe haber aviso en ${preferencia}`).toBeFalsy();
+      act(() => root.unmount());
+      root = createRoot(contenedor);
+    }
+  });
+
+  it("en Local sí, porque el selector solo pone Local", async () => {
+    await montar({ desktop: true, timeZonePreference: "local" });
+    await avisarHorarios();
+    expect(aviso().textContent).toContain("Horario local");
+  });
+
   it("fuera del calendario no se enseña", async () => {
-    await montar({ desktop: true, active: "settings" });
+    await montar({ desktop: true, active: "settings", timeZonePreference: "local" });
     await avisarHorarios();
     expect(aviso()).toBeFalsy();
   });
