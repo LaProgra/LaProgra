@@ -525,6 +525,15 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
       ),
     ).getTime();
     const labels = [...new Set(entry.events.map((event) => String(event.label || "").trim()).filter(Boolean))];
+    // Igual que en el rato libre: cada etiqueta tiene dueño.
+    const labelsByUser = {};
+    entry.users.forEach((user) => {
+      const propias = (user.events || [])
+        .filter((event) => !isWorkEvent(event) && Number(event.day) === day)
+        .map((event) => String(event.label || "").trim())
+        .filter(Boolean);
+      if (propias.length) labelsByUser[user.id] = [...new Set(propias)];
+    });
 
     matches.push({
       type: "shared_day_off",
@@ -538,8 +547,10 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
       airportCity: null,
       city: null,
       day,
-      // La etiqueta que puso el importador ("VA - VACACIONES", "X"), si la hay.
+      // La etiqueta que puso el importador ("VA - VACACIONES", "X"), si la hay,
+      // y de quién es cada una.
       labels,
+      labelsByUser,
       startedAt: new Date(startAt).toISOString(),
       endedAt: new Date(endAt).toISOString(),
       distanceMinutes: Math.round((endAt - startAt) / 60000),
@@ -639,6 +650,17 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
             .filter(Boolean),
         ),
       ];
+      // La etiqueta es de una agenda concreta: «VA» es de quien tiene
+      // vacaciones, no de los dos. Sin dueño, la tarjeta decía «Libres a la
+      // vez · VA» como si los dos estuvieran de vacaciones.
+      const labelsByUser = {};
+      people.forEach(({ user }) => {
+        const propias = (user.events || [])
+          .filter((event) => !isWorkEvent(event) && Number(event.day) === day)
+          .map((event) => String(event.label || "").trim())
+          .filter(Boolean);
+        if (propias.length) labelsByUser[user.id] = [...new Set(propias)];
+      });
 
       // Una tarjeta por día con todos sus ratos dentro. El día 2 de diciembre
       // tiene dos (la mañana y la tarde-noche): una tarjeta con los dos, no
@@ -655,15 +677,19 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
         city: null,
         day,
         labels,
-        // La ventana de la tarjeta va del primer rato al último; la duración
-        // es la suma de los ratos, no el hueco entre ellos (que incluye el
-        // vuelo que los separa).
+        labelsByUser,
+        // La ventana va del primer rato al último. La duración **no** se suma:
+        // el día 2 de diciembre son 14 h 50 por la mañana y 7 h 45 por la
+        // noche, pero entre medias hay un vuelo de 1 h 25. Sumarlas daba «Dura
+        // 22 h 35 min», que es mentira: no estuvieron juntos 22 h seguidas.
+        // Manda el tramo más largo; los demás van en `freeSlots`.
         startedAt: new Date(relevantes[0].startAt).toISOString(),
         endedAt: new Date(
           relevantes[relevantes.length - 1].endAt,
         ).toISOString(),
         distanceMinutes: relevantes.reduce(
-          (total, gap) => total + Math.round((gap.endAt - gap.startAt) / 60000),
+          (longest, gap) =>
+            Math.max(longest, Math.round((gap.endAt - gap.startAt) / 60000)),
           0,
         ),
         freeSlots: relevantes.map((gap) => ({
@@ -825,11 +851,18 @@ export function groupFriendMatches(matches) {
         airports: match.airports,
         day: match.day,
         labels: match.labels,
+        labelsByUser: match.labelsByUser ? { ...match.labelsByUser } : undefined,
         matches: [],
       });
     }
     const group = groups.get(key);
     group.matches.push(match);
+    if (match.labelsByUser) {
+      Object.entries(match.labelsByUser).forEach(([id, valores]) => {
+        group.labelsByUser ||= {};
+        group.labelsByUser[id] = [...new Set([...(group.labelsByUser[id] || []), ...valores])];
+      });
+    }
     // La confianza del grupo es la del mejor de sus tramos.
     if (match.confidence === CERTAIN_CONFIDENCE) group.confidence = CERTAIN_CONFIDENCE;
     else if (match.confidence === REAL_CONFIDENCE && group.confidence === WEAK_CONFIDENCE) {

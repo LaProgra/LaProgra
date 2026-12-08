@@ -412,6 +412,18 @@ describe("ratos libres en común", () => {
     expect(fmt(rato.freeSlots[0].endAt)).toBe("14:50");
   });
 
+  it("la duración es el rato más largo, no la suma de los dos", () => {
+    // El fallo que se veía en pantalla: 14 h 50 por la mañana y 7 h 45 por la
+    // noche sumaban «22 h 35 min», como si hubieran estado juntos 22 h
+    // seguidas. En medio hay un vuelo de 1 h 25.
+    const matches = comparar([], [
+      { id: "f1", username: "swiftair", base: "MAD", events: [vueloDelDia2] },
+    ]);
+    const [rato] = ratosDelDia(matches, 2);
+    expect(rato.distanceMinutes).toBe(890); // 14 h 50
+    expect(rato.distanceMinutes).toBeLessThan(24 * 60);
+  });
+
   it("un rato que nadie corta no es una coincidencia", () => {
     // Si ninguno de los dos trabaja ese día, el día entero ya está en el
     // calendario: llenar la lista con 23 tarjetas de «tenéis la tarde libre»
@@ -426,6 +438,35 @@ describe("ratos libres en común", () => {
     // No se lleva por delante los días libres completos, que son la tarjeta
     // principal.
     expect(dias(matches)).toEqual([5, 13, 14, 16, 17, 18, 20, 23]);
+  });
+});
+
+describe("las etiquetas tienen dueño", () => {
+  const descanso = (id, day, label) => ({ id, day, month: 12, year: 2026, label, type: "rest" });
+
+  it("«VA» es de quien tiene vacaciones, no de los dos", () => {
+    // La tarjeta decía «Libres a la vez · VA» cuando solo uno tenía VA en su
+    // agenda. La etiqueta viene de un importador concreto.
+    const matches = comparar([descanso("r1", 5, "VA")], [
+      { id: "f1", username: "otro", base: "MAD", events: [descanso("r2", 5, "L")] },
+    ]);
+    const [grupo] = groupFriendMatches(matches).filter(
+      (group) => group.locationType === "dayoff" && group.day === 5,
+    );
+    expect(grupo.labelsByUser.me).toEqual(["VA"]);
+    expect(grupo.labelsByUser.f1).toEqual(["L"]);
+  });
+
+  it("el que no tiene etiqueta no aparece en el reparto", () => {
+    // Un día libre sin nada apuntado es igual de libre, pero no tiene etiqueta.
+    const matches = comparar([descanso("r1", 6, "VA")], [
+      { id: "f1", username: "otro", base: "MAD", events: [] },
+    ]);
+    const [grupo] = groupFriendMatches(matches).filter(
+      (group) => group.locationType === "dayoff" && group.day === 6,
+    );
+    expect(grupo.labelsByUser).toEqual({ me: ["VA"] });
+    expect(Object.keys(grupo.labelsByUser)).toHaveLength(1);
   });
 });
 

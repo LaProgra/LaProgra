@@ -349,9 +349,15 @@ function SkeletonCards() {
 
 /* Cada coincidencia gestiona su propio "expandido", así no se abren todas a la vez. */
 function participantExplanation(person, match) {
-  if (match.locationType === "dayoff") {
+  if (match.locationType === "dayoff" || match.locationType === "freetime") {
+    // Un rato libre no es «llega» ni «sale» de ningún sitio: la persona
+    // simplemente no trabaja. Antes caía en el caso de «en ciudad» y decía
+    // «Llega en VA · Sale en actividad», con eventos que no existen.
+    // `event` es el evento de descanso del día («VA», «L», «X»), si lo hay.
+    // Sin él, el día está libre porque no hay nada apuntado, que no es lo mismo
+    // que unas vacaciones declaradas.
     const label = person.event?.label;
-    return label ? `Libre · ${label}` : "Libre";
+    return label ? `No trabaja · ${label}` : "Sin nada programado";
   }
   if (match.locationType === "flight") {
     const flight = person.flightNumber || match.flightNumber || "Vuelo";
@@ -396,11 +402,17 @@ function UnifiedMatchDetail({ match, colorFor, timeZone }) {
               <div className="min-w-0">
                 <p className="font-medium">@{person.username}</p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">{participantExplanation(person, match)}</p>
-                {person.presenceStartedAt && person.presenceEndedAt && (
-                  <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-                    {formatDateTime(person.presenceStartedAt, timeZone)} → {formatDateTime(person.presenceEndedAt, timeZone)}
-                  </p>
-                )}
+                {/* Un día libre o un rato libre no es una presencia continua:
+                    decir «2 dic 00:00 → 3 dic 00:00» no informa de nada. Lo
+                    útil es qué franjas quedan libres, y eso va arriba. */}
+                {person.presenceStartedAt &&
+                  person.presenceEndedAt &&
+                  match.locationType !== "dayoff" &&
+                  match.locationType !== "freetime" && (
+                    <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
+                      {formatDateTime(person.presenceStartedAt, timeZone)} → {formatDateTime(person.presenceEndedAt, timeZone)}
+                    </p>
+                  )}
               </div>
             </div>
           ))}
@@ -409,10 +421,6 @@ function UnifiedMatchDetail({ match, colorFor, timeZone }) {
     </div>
   );
 }
-
-/* Cómo se llamó al día libre en cada programación ("VA", "L", "X"…). */
-const dayOffLabels = (labels) =>
-  (labels || []).filter(Boolean).filter((value, index, all) => all.indexOf(value) === index);
 
 function UnifiedMatchCard({ group, colorFor, timeZone }) {
   const inFlight = group.locationType === "flight";
@@ -448,7 +456,14 @@ function UnifiedMatchCard({ group, colorFor, timeZone }) {
   // Un día libre ocupa el día entero: decir "dura 24 h" no informa de nada.
   // Un rato libre, en cambio, es precisamente una duración.
   const showDuration = !isDayOff;
-  const dayLabels = dayOffLabels(group.labels);
+  /* Etiquetas de descanso con su dueño: «VA (Pedro)». Sin el dueño, «VA» se
+   * lee como si los dos estuvieran de vacaciones. */
+  const labelOwners = Object.entries(group.labelsByUser || {})
+    .map(([id, valores]) => {
+      const nombre = people.find((person) => person.id === id)?.username;
+      return valores.length && nombre ? `${valores.join("/")} (${nombre})` : null;
+    })
+    .filter(Boolean);
   return (
     <article className={"rounded-2xl border p-4 " + tone}>
       <div className="flex items-start gap-3">
@@ -469,11 +484,11 @@ function UnifiedMatchCard({ group, colorFor, timeZone }) {
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 {isDayOff
-                  ? dayLabels.length
-                    ? `Libres los dos · ${dayLabels.join(" · ")}`
+                  ? labelOwners.length
+                    ? `Libres los dos · ${labelOwners.join(" · ")}`
                     : "Libres los dos"
                   : isFreeTime
-                    ? `Libres a la vez${dayLabels.length ? ` · ${dayLabels.join(" · ")}` : ""}`
+                    ? `Libres a la vez${labelOwners.length ? ` · ${labelOwners.join(" · ")}` : ""}`
                     : inCity
                     ? `Coincidencia en ${primaryMatch.city || "la ciudad"}${group.airports ? ` (${group.airports.join(" / ")})` : ""}`
                     : labels[primaryMatch.type] || category}
@@ -489,7 +504,13 @@ function UnifiedMatchCard({ group, colorFor, timeZone }) {
             </div>
             {showDuration && (
               <span className="inline-flex shrink-0 rounded-full bg-white/70 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-white/[.08] dark:text-slate-200">
-                Dura {formatDuration(primaryMatch.distanceMinutes)}
+                {/* Con el día partido por un vuelo no hay «una» duración: hay
+                    dos ratos y el mayor es el que se puede aprovechar de
+                    verdad. Decir «dura 22 h» era sumar los dos y saltarse el
+                    vuelo que va en medio. */}
+                {isFreeTime && primaryMatch.freeSlots?.length > 1
+                  ? `${primaryMatch.freeSlots.length} ratos · el mayor ${formatDuration(primaryMatch.distanceMinutes)}`
+                  : `Dura ${formatDuration(primaryMatch.distanceMinutes)}`}
               </span>
             )}
           </div>
