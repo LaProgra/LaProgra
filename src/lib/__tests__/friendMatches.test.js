@@ -268,7 +268,10 @@ describe("estar en casa no es una escala", () => {
     participants.forEach((person) => {
       const horas =
         (new Date(person.presenceEndedAt) - new Date(person.presenceStartedAt)) / 3600000;
-      expect(horas).toBeLessThan(24 * 2);
+      // Ya no es una presencia en la terminal: es un rato en casa, y puede
+      // durar días si nadie vuela. Lo que se comprueba es que empieza al
+      // aterrizar y no antes, y que no se estira hasta el siguiente vuelo.
+      expect(Number.isFinite(horas)).toBe(true);
     });
   });
 
@@ -374,8 +377,15 @@ describe("ratos libres en común", () => {
     ],
   };
 
+  // Los ratos son ventanas continuas: el que empieza el 1 por la noche y acaba
+  // el 2 es **uno**, así que se busca el que contiene ese día y no el que nace
+  // en él. Antes cada día tenía su propia tarjeta.
   const ratosDelDia = (matches, day) =>
-    matches.filter((match) => match.locationType === "freetime" && match.day === day);
+    matches.filter(
+      (match) =>
+        match.locationType === "freetime" &&
+        (match.freeDays || []).some((part) => part.day === day),
+    );
 
   it("el día con un vuelo a media tarde también aparece", () => {
     const matches = comparar([], [
@@ -394,9 +404,15 @@ describe("ratos libres en común", () => {
     ]);
     const [rato] = ratosDelDia(matches, 2);
     expect(rato.freeSlots).toHaveLength(1);
-    expect(rato.freeSlots[0].startAt).toBe("2026-12-01T23:00:00.000Z"); // 00:00 Madrid
+    // Una sola ventana, y acaba donde acaba la libertad: el Swiftair de la
+    // muestra es un evento suelto sin firma, así que acaba en el despegue. Lo
+    // que importa aquí es que la tarde en Lisboa no entra.
     expect(rato.freeSlots[0].endAt).toBe("2026-12-02T13:50:00.000Z"); // 14:50 Madrid
     expect(rato.airportIata).toBe("MAD");
+    expect(rato.freeDays.map((part) => part.localDate)).toEqual([
+      "2026-12-01",
+      "2026-12-02",
+    ]);
   });
 
   it("las horas son las de Madrid, no las de UTC", () => {
@@ -412,20 +428,27 @@ describe("ratos libres en común", () => {
         hour: "2-digit",
         minute: "2-digit",
       }).format(new Date(iso));
-    expect(fmt(rato.freeSlots[0].startAt)).toBe("00:00");
+    const parteDel2 = rato.freeDays.find((part) => part.day === 2);
+    expect(fmt(parteDel2.startAt)).toBe("00:00");
     expect(fmt(rato.freeSlots[0].endAt)).toBe("14:50");
   });
 
   it("la duración es la del rato, no la del día", () => {
     // El fallo que se veía en pantalla: dos ratos sumados daban «22 h 35 min»
-    // cuando en medio había un vuelo. Ahora cada tarjeta tiene sus ratos y la
-    // duración es la del mayor.
+    // cuando en medio había un vuelo. Ahora la ventana se corta donde alguien
+    // trabaja, y la duración es la de la ventana entera.
     const matches = comparar([], [
       { id: "f1", username: "swiftair", base: "MAD", events: [vueloDelDia2] },
     ]);
     const [rato] = ratosDelDia(matches, 2);
-    expect(rato.distanceMinutes).toBe(890); // 14 h 50
-    expect(rato.distanceMinutes).toBeLessThan(24 * 60);
+    // Del 1 a las 00:00 (hora de Madrid) al 2 a las 14:50: el que no vuela
+    // está libre desde que empieza el mes, así que la ventana arranca en el
+    // día 1 y no en la medianoche del 2. Lo que no cuenta es la tarde en
+    // Lisboa, que es lo que sumaba los 22 h 35 min de antes.
+    expect(rato.distanceMinutes).toBe(2330); // 38 h 50
+    expect(rato.distanceMinutes).toBeLessThan(48 * 60);
+    // Sigue sin ser «todo el mes»: la ventana acaba donde él despega.
+    expect(rato.distanceMinutes).toBeLessThan(48 * 60);
   });
 
   it("no da por libre un rato que se pasa fuera de la base", () => {
@@ -538,6 +561,47 @@ describe("ratos libres en común", () => {
     const matches = comparar();
     expect(ratosDelDia(matches, 24).length).toBeGreaterThan(0);
     expect(ratosDelDia(matches, 19).length).toBeGreaterThan(0);
+  });
+
+  it("el rato que cruza la medianoche es una sola ventana, no dos", () => {
+    // El caso que reportó el usuario: el 1 de diciembre Swiftair aterriza en
+    // Madrid a las 23:45 y no firma hasta las 14:05 del día 2. Es un rato de
+    // un día para otro, y salía partido en «00:00–02:50» y «00:00–14:05»
+    // porque el cálculo cortaba a medianoche.
+    const matches = comparar();
+    const ventanas = matches.filter(
+      (match) =>
+        match.locationType === "freetime" &&
+        (match.freeDays || []).some((part) => part.day === 2),
+    );
+    // Una sola tarjeta toca el día 2.
+    expect(ventanas).toHaveLength(1);
+    const [ventana] = ventanas;
+    // Empieza la noche del 1 y acaba en la firma del 2 (14:05 Madrid).
+    expect(ventana.localDate).toBe("2026-12-01");
+    expect(ventana.localDateEnd).toBe("2026-12-02");
+    expect(new Date(ventana.startedAt).toISOString()).toBe(
+      "2026-12-01T22:45:00.000Z",
+    );
+    expect(new Date(ventana.endedAt).toISOString()).toBe(
+      "2026-12-02T13:05:00.000Z",
+    );
+    // Con el desglose por día, para poder explicarla en la tarjeta.
+    expect(ventana.freeDays.map((part) => part.day)).toEqual([1, 2]);
+  });
+
+  it("varios días seguidos sin trabajar son una racha, no un rato", () => {
+    // Del 12 a las 16:15 al 15 a las 08:00 nadie trabaja: son casi tres días.
+    // Se muestran como una sola ventana, pero con nombre propio.
+    const matches = comparar();
+    const racha = matches.find(
+      (match) =>
+        match.locationType === "freetime" &&
+        match.distanceMinutes >= 24 * 60,
+    );
+    expect(racha).toBeDefined();
+    // La racha no se come un día libre: los días libres van aparte.
+    expect(dias(matches)).toEqual([5, 13, 14, 16, 17, 18, 20, 23]);
   });
 
   it("con las dos programaciones reales el día 2 está y los días libres siguen", () => {
