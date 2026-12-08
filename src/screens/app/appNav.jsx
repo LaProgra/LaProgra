@@ -157,15 +157,9 @@ export function AppNav({
     window.addEventListener("calendar:times-visible", onTimes);
     return () => window.removeEventListener("calendar:times-visible", onTimes);
   }, []);
-  // Solo en Local. En Base, UTC y Otro el selector del sub-menú ya dice
-  // exactamente lo mismo ("Base (BCN)", "UTC", la zona elegida), así que el
-  // aviso sería una segunda línea para repetir la primera. En Local no: el
-  // selector pone "Local" y no dice en qué zona cae cada hora, que es lo que
-  // el aviso resuelve.
   const avisoVisible =
     (showTimeZoneNotice || timesVisible) &&
     (active === "calendar" || active === "compare") &&
-    isLocalMode(timeZonePreference) &&
     Boolean(avisoZona);
   const items = [
     ["calendar", CalendarDays, "Calendario"],
