@@ -183,9 +183,14 @@ function airportPresences(user, periodStart, periodEnd) {
     const destino = normalizeIata(flight.destinationIata);
     if (homeIata !== null && destino === homeIata) {
       if (!siguiente || normalizeIata(siguiente.originIata) !== homeIata) return;
-      // El contexto lo pone el vuelo que acaba de llegar: la espera empieza al
-      // aterrizar, no cuando sale el siguiente.
-      push("connection", destino, flight.arrivalAt, siguiente.departureAt, {
+
+      // La espera en el aeropuerto no dura hasta el siguiente despegue: al
+      // aterrizar en casa uno se va a casa y vuelve para la firma. Antes duraba
+      // desde la llegada del día 1 (22:45) hasta el despegue del día 2 (13:50),
+      // quince horas en la terminal que tapaban incluso la firma de las 14:05
+      // y convertían el rato libre en «hasta el despegue».
+      const inicio = siguiente.firmaAt !== null ? siguiente.firmaAt : siguiente.departureAt;
+      push("connection", destino, Math.max(flight.arrivalAt, inicio), siguiente.departureAt, {
         ...flight,
         context: "connection",
       });
@@ -271,6 +276,16 @@ function freeSlotsOf(user, year, month, timeZone) {
     }
     let cursor = new Date(event.startsAt).getTime();
     const end = event.endsAt ? new Date(event.endsAt).getTime() : cursor;
+    // Un evento puntual (mismo inicio y fin) es como se guarda un día marcado a
+    // mano del que solo se sabe que se trabajó. Ocupa el día entero: si se
+    // tratara como un instante, el día salía como «libre» en la lista.
+    if (end <= cursor) {
+      const { year: y, month: m, day } = getDateInTimeZone(timeZone, cursor);
+      if (y === year && m === month) {
+        busyByDay.set(day, [{ startAt: -Infinity, endAt: Infinity }]);
+      }
+      return;
+    }
     // Un evento que cruza la medianoche ocupa los dos días: se parte por día
     // del calendario en vez de asignarlo entero al de inicio.
     const lastMoment = end > cursor ? end : cursor + 1;
@@ -866,11 +881,14 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
   return all
     .filter((match) => {
       if (options.mode !== "all") return true;
-      // Un día libre en común ya exige a dos personas por construcción: no se
-      // le pide además que estén "todos", porque entonces el 1 de diciembre
-      // (Iberia libra, Swiftair vuela) desaparecería y no hay dos personas
-      // juntas ese día en ningún sentido.
-      if (match.locationType === "dayoff") return true;
+      // Un día libre o un rato libre en común ya exigen a todas las personas
+      // por construcción: el hueco se genera cruzando sus agendas, así que si
+      // una no estuviera, no habría hueco. Pedirles además que «estén todos»
+      // sobra, y con tres amistades seleccionadas hacía desaparecer los ratos
+      // libres aunque se hubieran calculado con las tres.
+      if (match.locationType === "dayoff" || match.locationType === "freetime") {
+        return true;
+      }
       return people.every(({ user }) =>
         match.users.some((matchUser) => matchUser.id === user.id),
       );
