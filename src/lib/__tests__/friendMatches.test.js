@@ -385,14 +385,18 @@ describe("ratos libres en común", () => {
     expect(ratos.length).toBeGreaterThan(0);
   });
 
-  it("trae los dos ratos, no solo el más largo", () => {
-    // Antes de las 14:50 y después de las 16:15. Guardar solo uno esconde
-    // justo la mitad de lo que se quiere saber.
+  it("solo cuenta el rato en el que están en el mismo sitio", () => {
+    // El avión sale de MAD a las 14:50 y vuelve a las 16:15. La mañana sí se
+    // comparte en Madrid; la tarde-noche, no: uno está en Lisboa. Antes salían
+    // los dos tramos y el segundo era mentira.
     const matches = comparar([], [
       { id: "f1", username: "swiftair", base: "MAD", events: [vueloDelDia2] },
     ]);
     const [rato] = ratosDelDia(matches, 2);
-    expect(rato.freeSlots).toHaveLength(2);
+    expect(rato.freeSlots).toHaveLength(1);
+    expect(rato.freeSlots[0].startAt).toBe("2026-12-01T23:00:00.000Z"); // 00:00 Madrid
+    expect(rato.freeSlots[0].endAt).toBe("2026-12-02T13:50:00.000Z"); // 14:50 Madrid
+    expect(rato.airportIata).toBe("MAD");
   });
 
   it("las horas son las de Madrid, no las de UTC", () => {
@@ -412,16 +416,75 @@ describe("ratos libres en común", () => {
     expect(fmt(rato.freeSlots[0].endAt)).toBe("14:50");
   });
 
-  it("la duración es el rato más largo, no la suma de los dos", () => {
-    // El fallo que se veía en pantalla: 14 h 50 por la mañana y 7 h 45 por la
-    // noche sumaban «22 h 35 min», como si hubieran estado juntos 22 h
-    // seguidas. En medio hay un vuelo de 1 h 25.
+  it("la duración es la del rato, no la del día", () => {
+    // El fallo que se veía en pantalla: dos ratos sumados daban «22 h 35 min»
+    // cuando en medio había un vuelo. Ahora cada tarjeta tiene sus ratos y la
+    // duración es la del mayor.
     const matches = comparar([], [
       { id: "f1", username: "swiftair", base: "MAD", events: [vueloDelDia2] },
     ]);
     const [rato] = ratosDelDia(matches, 2);
     expect(rato.distanceMinutes).toBe(890); // 14 h 50
     expect(rato.distanceMinutes).toBeLessThan(24 * 60);
+  });
+
+  it("no da por libre un rato que se pasa fuera de la base", () => {
+    // El caso del 1 de diciembre: Swiftair sale de MAD a las 03:50, se va a
+    // Palma y a Ibiza, y vuelve a las 23:45. El hueco de 07:35 a 22:15 salía
+    // como «rato libre en común» aunque lo pasaba en Ibiza. Estar libre no
+    // sirve si el otro está a mil kilómetros.
+    const gira = {
+      id: "gira",
+      day: 1,
+      month: 12,
+      year: 2026,
+      label: "MAD-PMI",
+      flightNumber: "SW1000",
+      type: "duty",
+      startsAt: "2026-12-01T02:50:00.000Z",
+      endsAt: "2026-12-01T04:35:00.000Z",
+      legs: [
+        {
+          sequence: 1,
+          flightNumber: "SW1000",
+          originIata: "MAD",
+          destinationIata: "PMI",
+          departureAt: "2026-12-01T02:50:00.000Z",
+          arrivalAt: "2026-12-01T04:35:00.000Z",
+        },
+        {
+          sequence: 2,
+          flightNumber: "SW1001",
+          originIata: "PMI",
+          destinationIata: "IBZ",
+          departureAt: "2026-12-01T05:55:00.000Z",
+          arrivalAt: "2026-12-01T06:35:00.000Z",
+        },
+        {
+          sequence: 3,
+          flightNumber: "SW1002",
+          originIata: "IBZ",
+          destinationIata: "MAD",
+          departureAt: "2026-12-01T21:15:00.000Z",
+          arrivalAt: "2026-12-01T22:45:00.000Z",
+        },
+      ],
+    };
+    const matches = comparar([], [
+      { id: "f1", username: "swiftair", base: "MAD", events: [gira] },
+    ]);
+    const ratos = ratosDelDia(matches, 1);
+    ratos.forEach((rato) => {
+      rato.freeSlots.forEach((slot) => {
+        // Ningún rato puede meterse en la franja en que el avión está fuera.
+        const fuera = new Date("2026-12-01T04:35:00.000Z");
+        const dentro = new Date("2026-12-01T21:15:00.000Z");
+        const start = new Date(slot.startAt);
+        const end = new Date(slot.endAt);
+        const solapaFuera = start < dentro && end > fuera;
+        expect(solapaFuera).toBe(false);
+      });
+    });
   });
 
   it("un rato que nadie corta no es una coincidencia", () => {
