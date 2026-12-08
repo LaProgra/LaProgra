@@ -15,11 +15,9 @@ import airlinesCsv from "../../../airlines.csv?raw";
 import { activityStyles } from "../../data/activityStyles";
 import {
   formatTimeForPreference,
+  describeHoursBadge,
   describeTimeZone,
-  describeTimeZonePreference,
   getDayOffsetForPreference,
-  getEventDestinationTimeZone,
-  getEventOriginTimeZone,
   getZoneForDisplay,
   isLocalMode,
 } from "../../lib/displayTime";
@@ -79,30 +77,6 @@ function ManualEventModal({ theme, timeZone, onClose, onSave }) {
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}<button disabled={saving} className="mt-5 min-h-11 w-full rounded-[12px] bg-[#176BFF] font-semibold text-white disabled:opacity-60">{saving ? "Guardando…" : "Crear evento"}</button>
     </form>
   </>;
-}
-
-/**
- * En modo local, de qué sitio es cada hora del evento.
- *
- * "18:05 - 19:25" en hora local es ambiguo si el vuelo cruza zonas: el lector
- * necesita saber que el comienzo es de Madrid y la llegada de Bruselas.
- *
- * @param {object} event
- * @param {string} preference
- * @param {string} displayTimeZone
- * @returns {string}
- */
-function describeSelectedMoments(event, preference, displayTimeZone) {
-  if (!isLocalMode(preference)) return "";
-  const origen = getEventOriginTimeZone(event);
-  const destino = getEventDestinationTimeZone(event);
-  if (!origen || !destino) {
-    return "Algún aeropuerto no está en la tabla: se usa la hora de la base.";
-  }
-  const nombreOrigen = describeTimeZone(origen);
-  const nombreDestino = describeTimeZone(destino);
-  if (nombreOrigen === nombreDestino) return nombreOrigen;
-  return `Sale de ${nombreOrigen} · llega a ${nombreDestino}`;
 }
 
 function parseCsvRows(text) {
@@ -268,7 +242,8 @@ export function CalendarView({
   // La preferencia llega como prop; el perfil es el respaldo para las pantallas
   // que monten el calendario sin pasarla (la vista pública, por ejemplo).
   const preferencia = timeZonePreference || profile?.displayTimeZone || "base";
-  const zoneLabel = describeTimeZonePreference(preferencia, {
+  // La galleta del modal: "Horario de Madrid (UTC+1)".
+  const zonaGalleta = describeHoursBadge(selected || {}, preferencia, {
     baseIata: profile?.base,
     baseTimeZone: getAirportTimeZone(profile?.base),
     displayTimeZone: timeZone,
@@ -451,13 +426,9 @@ export function CalendarView({
           >
             <Globe2 size={14} className="shrink-0" />
             <span className="min-w-0 truncate">
-              Horas en{" "}
-              <strong className="font-semibold">
-                {isLocalMode(preferencia)
-                  ? "hora local de cada aeropuerto"
-                  : zoneLabel.title}
-              </strong>
-              {!isLocalMode(preferencia) && ` · ${zoneLabel.detail}`}
+              {isLocalMode(preferencia)
+                ? "Horario local de cada aeropuerto"
+                : `Horario de ${describeTimeZone(timeZone)}`}
             </span>
           </div>
         )}
@@ -662,19 +633,6 @@ export function CalendarView({
               </button>
             </div>
             <div className="mt-6 space-y-4">
-              {/* De qué zona son las horas que vienen debajo. Sin esto, un
-                  "08:05" no dice si son las de casa o las del aeropuerto. */}
-              <div className="flex items-center gap-2 rounded-[12px] bg-slate-100 px-3 py-2 dark:bg-white/[.07]">
-                <Globe2 size={15} className="shrink-0 text-slate-500" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                    Horas en {zoneLabel.mode === "local" ? "hora local" : zoneLabel.title}
-                  </p>
-                  <p className="truncate text-xs text-slate-600 dark:text-slate-300">
-                    {zoneLabel.detail}
-                  </p>
-                </div>
-              </div>
               <div className="flex items-center gap-3">
                 <Clock3 size={18} className="text-slate-400" />
                 <div>
@@ -690,9 +648,6 @@ export function CalendarView({
                       ? getDayOffsetForPreference(selected, preferencia, timeZone)
                       : ""}
                   </p>
-                  <p className="text-xs text-slate-500">
-                    {describeSelectedMoments(selected, preferencia, timeZone)}
-                  </p>
                 </div>
               </div>
               {(selected.firmaAt || selected.firmaTime) && (
@@ -703,16 +658,16 @@ export function CalendarView({
                     <p className="text-sm font-semibold">
                       {formatFirmaTime(selected, timeZone)}
                     </p>
-                    <p className="text-xs text-slate-500">
-                      {selected.firmaAt
-                        ? `En ${describeTimeZone(
-                            getZoneForDisplay(selected, "firma", preferencia, timeZone),
-                          )}`
-                        : ""}
-                    </p>
                   </div>
                 </div>
               )}
+              {/* Una sola galleta con la zona, debajo de todo lo que tiene
+                  hora. Repetirla en cada línea era ruido: como todas las horas
+                  del modal van en la misma zona, basta con decirlo una vez. */}
+              <p className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600 dark:bg-white/[.07] dark:text-slate-300">
+                <Globe2 size={12} className="shrink-0 text-slate-400" />
+                {zonaGalleta}
+              </p>
             </div>
           </motion.aside>
         </>

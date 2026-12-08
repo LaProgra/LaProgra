@@ -140,6 +140,24 @@ const CITY_OVERRIDES = {
 };
 
 /**
+ * Pasa el desfase de Intl ("GMT+1", "GMT-5", "GMT+5:30") a "UTC + 1", "UTC - 5".
+ *
+ * Intl no da el signo de forma uniforme al convertirlo, y un "UTC + -5" es
+ * peor que no poner nada.
+ *
+ * @param {string} offset
+ * @returns {string}
+ */
+function formatearDesfase(offset) {
+  const match = String(offset).match(/^GMT([+-])(\d{1,2})(?::?(\d{2}))?$/);
+  if (!match) return offset.replace(/^GMT/, "UTC").trim();
+  const [, signo, horas, minutos] = match;
+  // Los desfases con minutos se leen "UTC + 5:30", no "UTC + 5.5".
+  const valor = minutos && Number(minutos) ? `${Number(horas)}:${minutos}` : Number(horas);
+  return `UTC ${signo === "-" ? "-" : "+"} ${valor}`;
+}
+
+/**
  * Nombre corto y legible de una zona horaria, con su desfase actual.
  *
  * @param {string} timeZone
@@ -157,9 +175,9 @@ export function describeTimeZone(timeZone, when = new Date()) {
   })
     .formatToParts(when)
     .find((part) => part.type === "timeZoneName")?.value;
-  // shortOffset ya viene como "GMT+1"; se acorta a "UTC+1" para que no parezca
-  // que estamos en hora de Greenwich.
-  const suffix = offset ? ` (${offset.replace(/^GMT/, "UTC")})` : "";
+  // shortOffset viene como "GMT+1"; se muestra "UTC + 1", con espacios, para
+  // que no parezca que estamos en hora de Greenwich.
+  const suffix = offset ? ` (${formatearDesfase(offset)})` : "";
   return `${city}${suffix}`;
 }
 
@@ -198,6 +216,44 @@ export function describeTimeZonePreference(
     title: describeTimeZone(zone),
     detail: "Hora elegida",
   };
+}
+
+/**
+ * La galleta que dice en qué zona se ven las horas de un evento.
+ *
+ * El modal enseña la hora de salida, la de llegada y la firma; esta frase es
+ * lo único que hace falta para saber de qué zona son. Se escribe una vez y
+ * corta: "Horario de Madrid (UTC+1)". Sin la zona no se sabe si "08:05" es la
+ * hora de casa o la del aeropuerto, y con un párrafo entero la información se
+ * pierde entre el resto.
+ *
+ * En modo local la respuesta depende del evento (y hasta del extremo), así que
+ * se describe la zona del primero que la tenga: la firma o, si no la hay, la
+ * salida. Es la hora que se lee primero y la que suele liar.
+ *
+ * @param {object} event
+ * @param {string} preference
+ * @param {{ baseIata?: string, baseTimeZone?: string, displayTimeZone?: string }} options
+ * @returns {string} por ejemplo "Horario de Madrid (UTC+1)"
+ */
+export function describeHoursBadge(
+  event,
+  preference,
+  { baseIata = "", baseTimeZone = "", displayTimeZone = "" } = {},
+) {
+  // En local cada extremo va en su zona: se dice la de la firma si la hay
+  // (es la primera hora que se lee) y, si no, la de la salida.
+  const tieneFirma = Boolean(event?.firmaAt || event?.firmaTime);
+  const momento = isLocalMode(preference) && !tieneFirma ? "salida" : "firma";
+  const zona = getZoneForDisplay(event, momento, preference, displayTimeZone);
+  // El desfase se calcula en la fecha del evento, no en la de hoy: en julio
+  // Madrid es UTC+2 y en diciembre UTC+1, y enseñar el de hoy en un vuelo de
+  // julio sería mentir por un margen de una hora.
+  const instante = event?.firmaAt || event?.startsAt || event?.endsAt;
+  const nombre = describeTimeZone(zona, instante ? new Date(instante) : undefined);
+  // En base no hace falta repetir el código de la base: ya se dice en Ajustes y
+  // el nombre de la ciudad basta para saberlo.
+  return `Horario de ${nombre}`;
 }
 
 /**

@@ -112,24 +112,25 @@ describe("el modal del evento dice en qué zona se ven las horas", () => {
     return contenedor.textContent;
   }
 
-  it("en base, avisa de que las horas son de la base", async () => {
+  it("en base, una sola galleta dice que las horas son de Madrid", async () => {
     const texto = await abrirVuelo("base");
-    expect(texto).toContain("Horas en");
-    expect(texto).toContain("Hora de la base");
+    // Una galleta corta, no un bloque de dos líneas.
+    expect(texto).toContain("Horario de Madrid (UTC + 1)");
+    expect(texto).not.toContain("Horas en");
+    expect(texto).not.toContain("Hora de la base");
     // Las dos horas en hora de Madrid.
     expect(texto).toContain("17:05 - 19:20");
   });
 
   it("en local, la salida en Madrid y la llegada en Londres", async () => {
     const texto = await abrirVuelo("local");
-    expect(texto).toContain("Horas en hora local");
     // La llegada se lee en Londres: 18:20, no 19:20.
     expect(texto).toContain("17:05 - 18:20");
-    expect(texto).toContain("Madrid");
-    expect(texto).toContain("Londres");
+    // La galleta se refiere al aeropuerto de la primera hora que se lee.
+    expect(texto).toContain("Horario de Madrid (UTC + 1)");
   });
 
-  it("en UTC, lo dice y da las horas en UTC", async () => {
+  it("en UTC, la galleta lo dice y da las horas en UTC", async () => {
     // Se elige un vuelo a mediodía: es el que cae en el mismo día visto en UTC
     // y en Madrid, y así el calendario lo pinta donde toca.
     const mediodia = {
@@ -141,7 +142,7 @@ describe("el modal del evento dice en qué zona se ven las horas", () => {
       legs: undefined,
     };
     const texto = await abrirVuelo("UTC", mediodia);
-    expect(texto).toContain("UTC");
+    expect(texto).toContain("Horario de UTC");
     expect(texto).toContain("11:24 - 13:26");
   });
 
@@ -152,8 +153,6 @@ describe("el modal del evento dice en qué zona se ven las horas", () => {
     const texto = await abrirVuelo("local");
     expect(texto).toContain("17:05 - 18:20");
     expect(texto).not.toContain("17:05 - 19:20");
-    expect(texto).toContain("Sale de Madrid");
-    expect(texto).toContain("llega a Londres");
   });
 
   it("en base, el mismo vuelo usa la hora de la base para las dos", async () => {
