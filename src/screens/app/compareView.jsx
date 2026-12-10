@@ -34,6 +34,7 @@ import {
   searchProfiles,
   sendFriendRequest,
 } from "../../lib/scheduleService";
+import { getDateInTimeZone } from "../../lib/timeZone";
 
 /* ───────────── Utilidades ───────────── */
 
@@ -46,15 +47,26 @@ const formatDate = (value) =>
     month: "long",
   }).format(new Date(`${value}T12:00:00`));
 
+/* `Intl.DateTimeFormat` es caro de construir y barato de reusar, y estas
+ * funciones se llaman por cada tarjeta en cada render: crear uno nuevo cada
+ * vez suponía decenas de formateadores por pintado. Uno por combinación. */
+const formatters = new Map();
+const formatterFor = (key, options) => {
+  if (!formatters.has(key)) {
+    formatters.set(key, new Intl.DateTimeFormat("es-ES", options));
+  }
+  return formatters.get(key);
+};
+
 const formatShortDate = (value) =>
-  new Intl.DateTimeFormat("es-ES", {
-    day: "numeric",
-    month: "short",
-  }).format(new Date(`${value}T12:00:00`));
+  formatterFor("short", { day: "numeric", month: "short" }).format(
+    // A mediodía para que el cambio de hora no mueva el día.
+    new Date(`${value}T12:00:00`),
+  );
 
 /* Solo la hora, para los tramos de un mismo día. */
 export const horaCorta = (value, timeZone) =>
-  new Intl.DateTimeFormat("es-ES", {
+  formatterFor(`time|${timeZone || ""}`, {
     hour: "2-digit",
     minute: "2-digit",
     ...(timeZone ? { timeZone } : {}),
@@ -68,7 +80,7 @@ export const horaCorta = (value, timeZone) =>
  * Madrid): el principio del día salía en UTC y el resto en local, mezclando dos
  * escalas en la misma tarjeta. */
 export const formatDateTime = (value, timeZone) =>
-  new Intl.DateTimeFormat("es-ES", {
+  formatterFor(`datetime|${timeZone || ""}`, {
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -101,22 +113,16 @@ const eventSummary = (event) => {
  * 2 dic, 14:05». Con solo la hora de fin no se sabe si acaba al día siguiente
  * o al otro. */
 const formatWindow = (startAt, endAt, timeZone) => {
-  const fmt = (value) =>
-    new Intl.DateTimeFormat("es-ES", {
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
+  const fmt = (value) => formatDateTime(value, timeZone);
+  // «en-CA» da AAAA-MM-DD: comparar el día de dos instantes sin montar fechas.
+  const dayOf = (value) =>
+    formatterFor(`day|${timeZone || ""}`, {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
       ...(timeZone ? { timeZone } : {}),
     }).format(new Date(value));
-  const sameDay =
-    new Intl.DateTimeFormat("en-CA", {
-      ...(timeZone ? { timeZone } : {}),
-    }).format(new Date(startAt)) ===
-    new Intl.DateTimeFormat("en-CA", {
-      ...(timeZone ? { timeZone } : {}),
-    }).format(new Date(endAt));
-  if (sameDay) {
+  if (dayOf(startAt) === dayOf(endAt)) {
     return `${fmt(startAt)} → ${horaCorta(endAt, timeZone)}`;
   }
   return `${fmt(startAt)} → ${fmt(endAt)}`;
@@ -223,17 +229,24 @@ const kindOf = (item) =>
  * Las galletas de la lista usaban solo `flight` y `city`, así que todo lo
  * demás —días libres incluidos— caía en el azul de «Escala» con una torre de
  * control. La leyenda decía una cosa y las galletas otra. */
+/* Color de cada tipo de coincidencia, en un solo sitio.
+ *
+ * `card` es el fondo de la tarjeta y `icon` el círculo del icono: antes vivían
+ * duplicados dentro de `UnifiedMatchCard` y se habían desincronizado (la
+ * tarjeta pintaba la escala en azul y la leyenda en rojo, el rato libre en
+ * verde y la leyenda en naranja). Ahora la tarjeta lee de aquí y no puede
+ * volver a pasar. */
 export const KIND_STYLES = {
   // En vuelo: violeta. Compartir un vuelo es raro y bueno.
-  flight: { icon: Plane, active: "bg-violet-600 text-white", idle: "bg-violet-50 text-violet-700 dark:bg-violet-950/25 dark:text-violet-300" },
+  flight: { icon: Plane, active: "bg-violet-600 text-white", idle: "bg-violet-50 text-violet-700 dark:bg-violet-950/25 dark:text-violet-300", card: "border-violet-200 bg-violet-50/70 dark:border-violet-900/60 dark:bg-violet-950/25", iconTone: "bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200" },
   // Escala: rojo. Estar de paso en el mismo aeropuerto exige correr.
-  airport: { icon: TowerControl, active: "bg-red-600 text-white", idle: "bg-red-50 text-red-700 dark:bg-red-950/25 dark:text-red-300" },
+  airport: { icon: TowerControl, active: "bg-red-600 text-white", idle: "bg-red-50 text-red-700 dark:bg-red-950/25 dark:text-red-300", card: "border-red-200 bg-red-50/70 dark:border-red-900/60 dark:bg-red-950/25", iconTone: "bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-200" },
   // En ciudad: gris azulado. Ni bueno ni malo, y es el que falta por decidir.
-  city: { icon: House, active: "bg-slate-600 text-white", idle: "bg-slate-100 text-slate-700 dark:bg-slate-800/60 dark:text-slate-300" },
+  city: { icon: House, active: "bg-slate-600 text-white", idle: "bg-slate-100 text-slate-700 dark:bg-slate-800/60 dark:text-slate-300", card: "border-slate-200 bg-slate-50/70 dark:border-slate-700/60 dark:bg-slate-800/25", iconTone: "bg-slate-100 text-slate-700 dark:bg-slate-800/60 dark:text-slate-200" },
   // Día libre: verde. Lo que de verdad se busca.
-  dayoff: { icon: Sun, active: "bg-emerald-600 text-white", idle: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/25 dark:text-emerald-300" },
+  dayoff: { icon: Sun, active: "bg-emerald-600 text-white", idle: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/25 dark:text-emerald-300", card: "border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/25", iconTone: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200" },
   // Rato libre: naranja. Parecido al día libre, pero es un hueco entre vuelos.
-  freetime: { icon: Sun, active: "bg-orange-500 text-white", idle: "bg-orange-50 text-orange-700 dark:bg-orange-950/25 dark:text-orange-300" },
+  freetime: { icon: Sun, active: "bg-orange-500 text-white", idle: "bg-orange-50 text-orange-700 dark:bg-orange-950/25 dark:text-orange-300", card: "border-orange-200 bg-orange-50/70 dark:border-orange-900/60 dark:bg-orange-950/25", iconTone: "bg-orange-100 text-orange-700 dark:bg-orange-900/50 dark:text-orange-200" },
 };
 
 /* ───────────── Piezas pequeñas ───────────── */
@@ -242,6 +255,38 @@ export const KIND_STYLES = {
  *
  * Vive fuera del componente para poder probarse sin montar la pantalla entera,
  * que necesita sesión y amigos. */
+/* Agrupa los eventos del calendario por día del mes.
+ *
+ * Vive fuera del componente para poder probarse sin montar la pantalla (que
+ * necesita sesión y amistades), y porque el día hay que sacarlo **en la zona
+ * del calendario**: `getDate()` usa la del navegador, así que en un equipo en
+ * UTC un vuelo de las 00:30 en Madrid caía en el día anterior.
+ *
+ * Un evento sin hora ni día válidos se queda fuera: colocarlo en el día 1
+ * escondía datos rotos en vez de dejarlos ver. */
+export function buildCalendarEvents(users = [], userIds = [], options = {}) {
+  const { timeZone, colorFor = () => undefined } = options;
+  return users
+    .filter((user) => userIds.includes(user.id))
+    .flatMap((user) =>
+      (user.events || []).map((event) => ({
+        ...event,
+        calendarColor: colorFor(user.id),
+      })),
+    )
+    .reduce((byDay, event) => {
+      let day = Number(event.day);
+      if (!Number.isFinite(day) || day < 1) {
+        if (!event.startsAt) return byDay;
+        const start = new Date(event.startsAt).getTime();
+        if (!Number.isFinite(start)) return byDay;
+        day = getDateInTimeZone(timeZone, start).day;
+      }
+      (byDay[day] ||= []).push(event);
+      return byDay;
+    }, {});
+}
+
 export function buildMarkers(groups = []) {
   return (groups || []).map((group) => ({
     key: group.key,
@@ -462,21 +507,18 @@ function UnifiedMatchCard({ group, colorFor, timeZone }) {
         : isFreeTime
           ? MATCH_CATEGORIES.freetime
           : MATCH_CATEGORIES.airport;
-  const Icon = inFlight ? Plane : inCity ? House : isDayOff || isFreeTime ? Sun : TowerControl;
-  const tone = inFlight
-    ? "border-violet-200 bg-violet-50/70 dark:border-violet-900/60 dark:bg-violet-950/25"
+  // El color sale de KIND_STYLES, el mismo que pinta la leyenda: la tarjeta
+  // decía «escala» en azul mientras la leyenda la decía en rojo.
+  const kind = inFlight
+    ? "flight"
     : inCity
-      ? "border-amber-200 bg-amber-50/70 dark:border-amber-900/60 dark:bg-amber-950/25"
-      : isDayOff || isFreeTime
-        ? "border-emerald-200 bg-emerald-50/70 dark:border-emerald-900/60 dark:bg-emerald-950/25"
-        : "border-blue-200/70 bg-blue-50/70 dark:border-blue-900/60 dark:bg-blue-950/25";
-  const iconTone = inFlight
-    ? "bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200"
-    : inCity
-      ? "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-200"
-      : isDayOff || isFreeTime
-        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-200"
-        : "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200";
+      ? "city"
+      : isDayOff
+        ? "dayoff"
+        : isFreeTime
+          ? "freetime"
+          : "airport";
+  const { icon: Icon, card: tone, iconTone } = KIND_STYLES[kind];
   const people = [...new Map(group.matches.flatMap((match) => match.participants).map((person) => [person.id, person])).values()];
   // Un día libre ocupa el día entero: decir "dura 24 h" no informa de nada.
   // Un rato libre, en cambio, es precisamente una duración.
@@ -893,35 +935,39 @@ function CompareBody({
 
   const calendarEvents = useMemo(
     () =>
-      calendarUsers
-        .filter((user) => calendarUserIds.includes(user.id))
-        .flatMap((user) =>
-          user.events.map((event) => ({
-            ...event,
-            calendarColor: colorFor(user.id),
-          })),
-        )
-        .reduce((byDay, event) => {
-          const day =
-            event.day ||
-            (event.startsAt ? new Date(event.startsAt).getDate() : 1);
-          (byDay[day] ||= []).push(event);
-          return byDay;
-        }, {}),
-    [calendarUsers, calendarUserIds, colorFor],
+      buildCalendarEvents(calendarUsers, calendarUserIds, {
+        timeZone,
+        colorFor,
+      }),
+    [calendarUsers, calendarUserIds, colorFor, timeZone],
   );
 
-  const groups = activeGroup
-    ? allGroups.filter((group) => group.key === activeGroup)
+  /* La tarjeta elegida deja de valer en cuanto cambia lo que la rodea:
+   * amistades, modo, mes o los turnos que llegan. Si el grupo elegido ya no
+   * está, el filtro dejaba la lista vacía aunque hubiera coincidencias, y la
+   * pantalla parecía no tener resultados.
+   *
+   * Se comprueba aquí, sobre los grupos reales, en vez de acordarse de anular
+   * la selección en cada sitio que puede cambiar la lista. */
+  const activeGroupValido =
+    activeGroup && allGroups.some((group) => group.key === activeGroup)
+      ? activeGroup
+      : null;
+  useEffect(() => {
+    if (activeGroup && !activeGroupValido) setActiveGroup(null);
+  }, [activeGroup, activeGroupValido]);
+
+  const groups = activeGroupValido
+    ? allGroups.filter((group) => group.key === activeGroupValido)
     : allGroups;
 
-  const markers = buildMarkers(allGroups);
+  // Depende de los grupos: recalcularlo en cada render era trabajo tirado.
+  const markers = useMemo(() => buildMarkers(allGroups), [allGroups]);
 
   /* Tipos de coincidencia presentes este mes: alimentan la leyenda. */
   const legendKinds = useMemo(
     () => new Set(markers.map(kindOf)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allGroups],
+    [markers],
   );
 
   const changeMonth = (offset) => {
