@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { getAirportCity, getAirportTimeZone } from "./importers";
 import { Login, Onboarding } from "./screens/auth";
 import {
@@ -15,6 +15,7 @@ const SummaryView = lazy(() =>
 );
 import { supabase } from "./lib/supabaseClient";
 import {
+  loadFriendships,
   loadProfile,
   loadScheduleEvents,
   loadSyncFailure,
@@ -30,6 +31,7 @@ import {
   syncSwiftairSchedule,
   deleteAccount as deleteAccountService,
 } from "./lib/scheduleService";
+import { useFriendSchedules, useSharedMatches } from "./lib/useFriendSchedules";
 import { getDisplayTimeZone } from "./lib/timeZone";
 import { PublicCalendar } from "./screens/publicCalendar";
 import { FreeDaysView } from "./screens/app/freeDaysView";
@@ -65,6 +67,11 @@ export default function App() {
   const [showSlabTimes, setShowSlabTimes] = useState(false);
   const [showRestDayEvents, setShowRestDayEvents] = useState(false);
   const [active, setActive] = useState("calendar");
+  // El calendario tiene dos lecturas: las actividades de cada uno y las
+  // coincidencias entre todos. Vive aquí para que el botón de la barra
+  // inferior (compacto) y el conmutador de la cabecera muevan lo mismo.
+  const [showMatches, setShowMatches] = useState(false);
+  const [matchFriendIds, setMatchFriendIds] = useState([]);
   // Último fallo de la sincronización automática (la del cron, sin nadie
   // mirando). Si existe, la app lo señala en el logo y en Ajustes.
   const [syncFailure, setSyncFailure] = useState(null);
@@ -310,10 +317,63 @@ export default function App() {
     }
   };
   const baseTimeZone = getAirportTimeZone(profile.base);
+
+  /* A quién se compara. Por defecto, todas las amistades: el calendario tiene
+   * que enseñar coincidencias al abrirlo, no después de configurarlo. Lo que
+   * se elija en la pantalla de Amigos manda a partir de ahí.
+   *
+   * Las programaciones se piden por mes y se guardan: cambiar de pantalla no
+   * vuelve a pedirlas. */
+  const [friends, setFriends] = useState([]);
+  useEffect(() => {
+    let cancelled = false;
+    loadFriendships()
+      .then((network) => {
+        if (cancelled) return;
+        setFriends(network.friends || []);
+        setMatchFriendIds((actuales) =>
+          actuales.length
+            ? actuales
+            : (network.friends || []).map((friend) => friend.id),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const matchFriendIdsEfectivos = matchFriendIds.length
+    ? matchFriendIds
+    : friends.map((friend) => friend.id);
+
+  const {
+    scheduleUsers: matchScheduleUsers,
+    loading: matchScheduleLoading,
+  } = useFriendSchedules({
+    friendIds: matchFriendIdsEfectivos,
+    month: schedulePeriod.month,
+    year: schedulePeriod.year,
+  });
+
+  const myEvents = useMemo(() => Object.values(schedule || {}).flat(), [schedule]);
+
+  // La zona en la que se pinta el calendario. Va antes de las coincidencias
+  // porque la del mes depende de ella: declararla después la dejaba en el aire.
   const displayTimeZone = getDisplayTimeZone(
     profile.displayTimeZone,
     baseTimeZone,
   );
+
+  const { groups: matchGroups } = useSharedMatches({
+    myEvents,
+    scheduleUsers: matchScheduleUsers,
+    month: schedulePeriod.month,
+    year: schedulePeriod.year,
+    baseIata: profile.base,
+    timeZone: displayTimeZone,
+  });
+
   return (
     <div
       className={theme === "dark" ? "dark" : ""}
@@ -363,6 +423,8 @@ export default function App() {
             onTimeZoneChange={updateDisplayTimeZone}
             onLogout={logout}
             syncFailure={syncFailure}
+            showMatches={showMatches}
+            onToggleMatches={() => setShowMatches((value) => !value)}
           />
           <main className="lg:pl-[236px]">
             {active === "calendar" && (
@@ -385,6 +447,13 @@ export default function App() {
                 onPeriodChange={setSchedulePeriod}
                 onLogout={logout}
                 onAddManualEvent={addManualEvent}
+                matchGroups={matchGroups}
+                matchUsers={matchScheduleUsers}
+                peopleCount={matchScheduleUsers.length + 1}
+                showMatches={showMatches}
+                onToggleMatches={() => setShowMatches((value) => !value)}
+                onOpenFriends={() => setActive("compare")}
+                matchesLoading={matchScheduleLoading}
               />
             )}{" "}
             {active === "compare" && (

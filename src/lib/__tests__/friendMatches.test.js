@@ -539,6 +539,28 @@ describe("ratos libres en común", () => {
     expect(new Date(slot.endAt).toISOString()).toBe("2026-12-02T13:05:00.000Z");
   });
 
+  it("una coincidencia parcial también es una coincidencia", () => {
+    // Decisión: si dos de tres se encuentran, eso es una coincidencia. Con el
+    // filtro anterior —«tienen que estar todos»— la escala en Madrid de Tú y
+    // swiftair desaparecía porque la tercera amistad volaba a otra parte.
+    const amigos = [
+      { id: "f1", username: "swiftair", base: "MAD", events: swiftair },
+      { id: "f2", username: "tercera", base: "MAD", events: [] },
+    ];
+    const enModoTodos = comparar(undefined, amigos, { mode: "all" });
+    const enModoAlguno = comparar(undefined, amigos, { mode: "any" });
+    // Una coincidencia en la que participa la tercera amistad no puede
+    // existir: no tiene agenda. Pero las de Tú con swiftair sí, y salen en
+    // los dos modos.
+    expect(enModoTodos.length).toBeGreaterThan(0);
+    expect(enModoTodos.length).toBe(enModoAlguno.length);
+    // Y ninguna viaja sin la gente que la hace: el que falta no aparece como
+    // participante de un sitio al que no fue.
+    enModoTodos.forEach((match) => {
+      expect(match.participants.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
   it("con tres amistades el modo «todos» no se lleva por delante los ratos", () => {
     // Un rato libre sale de cruzar las agendas: si una persona no estuviera,
     // el hueco no existiría. Pedirles además «que estén todos» borraba todos

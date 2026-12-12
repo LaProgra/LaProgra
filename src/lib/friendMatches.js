@@ -485,7 +485,8 @@ function freeDaysOf(user, year, month, timeZone) {
  * @param {object[]} currentEvents eventos de la persona
  * @param {Array<{ id: string, username: string, base?: string, events: object[] }>} friendUsers
  * @param {object} options
- * @param {"all"|"selected"} [options.mode]
+ * @param {"all"|"any"} [options.mode] solo cambia el umbral de participación:
+ *   las coincidencias parciales se devuelven en ambos modos
  * @param {number} options.month
  * @param {number} options.year
  * @param {string} [options.baseIata] base de la persona (no se usa para inventar presencia)
@@ -1087,22 +1088,23 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
 
   const all = [...seen.values(), ...matches];
 
-  return all
-    .filter((match) => {
-      if (options.mode !== "all") return true;
-      // Un día libre o un rato libre en común ya exigen a todas las personas
-      // por construcción: el hueco se genera cruzando sus agendas, así que si
-      // una no estuviera, no habría hueco. Pedirles además que «estén todos»
-      // sobra, y con tres amistades seleccionadas hacía desaparecer los ratos
-      // libres aunque se hubieran calculado con las tres.
-      if (match.locationType === "dayoff" || match.locationType === "freetime") {
-        return true;
-      }
-      return people.every(({ user }) =>
-        match.users.some((matchUser) => matchUser.id === user.id),
-      );
-    })
-    .sort((left, right) => new Date(left.startedAt) - new Date(right.startedAt));
+  /* `mode` ya no descarta coincidencias: dice cuánta gente hace falta para
+   * llamarlo coincidencia.
+   *
+   * Antes, «todos» tiraba todo aquello en lo que no estuviera el grupo entero.
+   * Con dos amistades seleccionadas eso es razonable, pero con tres o cuatro
+   * es una máquina de borrar: basta con que alguien no coincida para que
+   * desaparezca lo que sí comparten los demás. Además obliga a elegir entre
+   * «coincidir todos» y «coincidir alguno», cuando lo útil es ver las dos
+   * cosas a la vez y saber cuántos son.
+   *
+   * Así que no se filtra nada: cada coincidencia viaja con su gente y el
+   * calendario pinta la intensidad según cuántos sean. `mode: "all"` sigue
+   * aceptándose por compatibilidad, pero ya no borra nada.
+   */
+  return [...all].sort(
+    (left, right) => new Date(left.startedAt) - new Date(right.startedAt),
+  );
 }
 
 function participantOf(presence, overlapStart, kind) {
