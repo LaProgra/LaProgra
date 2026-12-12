@@ -1,0 +1,314 @@
+/**
+ * Las coincidencias, vistas como calendario.
+ *
+ * El calendario mensual no puede enseñar una tarjeta por coincidencia: en una
+ * casilla de 80 px no caben. Lo que sí cabe es una barra de 24 h por día con
+ * los ratos comunes pintados dentro, y el ancho de cada trozo como duración.
+ *
+ * Este módulo no calcula coincidencias — eso ya está en `friendMatches.js` con
+ * todas sus reglas (mismo sitio, firma, umbral, día libre). Aquí solo se
+ * colocan en la rejilla del mes y se cuenta cuánta gente coincide en cada
+ * tramo.
+ */
+
+/** Minutos de un día. El eje de la barra. */
+export const DAY_MINUTES = 24 * 60;
+
+/** Cuántos tipos de coincidencia se pueden pintar en una casilla. */
+const TIPOS = ["freetime", "dayoff", "airport", "city", "flight"];
+
+/**
+ * De qué tipo es un grupo, en el vocabulario del calendario.
+ *
+ * Un día libre completo no es un rato: ocupa el día entero y se pinta lleno.
+ * Los ratos libres son trozos dentro del día.
+ */
+function tipoDe(grupo) {
+  return TIPOS.includes(grupo.locationType) ? grupo.locationType : "airport";
+}
+
+/**
+ * Quiénes coinciden en un grupo, con nombre.
+ *
+ * `participants` trae a las personas de cada coincidencia; aquí se juntan las
+ * de todos los tramos del grupo para saber con quién es.
+ */
+function personasDe(grupo) {
+  const porId = new Map();
+  (grupo.matches || []).forEach((match) => {
+    (match.participants || []).forEach((persona) => {
+      if (!porId.has(persona.id)) {
+        porId.set(persona.id, {
+          id: persona.id,
+          username: persona.username,
+        });
+      }
+    });
+  });
+  return [...porId.values()];
+}
+
+/**
+ * Convierte los grupos de un mes en tramos por día.
+ *
+ * Devuelve un mapa `AAAA-M-D` → lista de tramos, donde cada tramo tiene:
+ *
+ * - `kind`: `freetime` | `dayoff` | `airport` | `city` | `flight`.
+ * - `start` y `end`: minutos desde medianoche (0 a 1440). Un día libre es
+ *   `0 → 1440`.
+ * - `minutes`: duración, para el ancho.
+ * - `people`: quiénes coinciden.
+ * - `intensity`: de 0 a 1, cuántos coinciden respecto al total. Pinta la
+ *   opacidad.
+ * - `all`: si coinciden todos los seleccionados.
+ * - `place`: el sitio, cuando se conoce.
+ * - `key`: identidad estable del grupo de origen, para poder abrir su detalle.
+ *
+ * @param {object[]} grupos grupos de `groupFriendMatches`
+ * @param {object} opciones
+ * @param {number} opciones.peopleCount cuántas personas se comparan (tú incluido)
+ * @param {string} opciones.timeZone zona del calendario
+ */
+export function buildMonthSegments(grupos = [], options = {}) {
+  const { peopleCount = 2, timeZone = "Europe/Madrid" } = options;
+  const total = Math.max(2, peopleCount);
+  const porDia = new Map();
+
+  const añadir = (clave, tramo) => {
+    if (!porDia.has(clave)) porDia.set(clave, []);
+    porDia.get(clave).push(tramo);
+  };
+
+  (grupos || []).forEach((grupo) => {
+    const kind = tipoDe(grupo);
+    const people = personasDe(grupo);
+    const base = {
+      key: grupo.key,
+      kind,
+      people,
+      intensity: Math.min(1, people.length / total),
+      all: people.length >= total,
+      place: grupo.airportIata || grupo.city || grupo.flightNumber || null,
+      locationType: grupo.locationType,
+    };
+
+    // Un día libre ocupa el día entero: no hace falta partir nada.
+    if (kind === "dayoff") {
+      añadir(grupo.date, {
+        ...base,
+        start: 0,
+        end: DAY_MINUTES,
+        minutes: DAY_MINUTES,
+      });
+      return;
+    }
+
+    // Una coincidencia con inicio y fin conocidos se parte por día: un rato
+    // que cruza la medianoche pertenece a los dos.
+    if (grupo.matches?.length) {
+      grupo.matches.forEach((match) => {
+        // El motor siempre rellena `freeDays` (el reparto del rato por día).
+        // Un rato sin él no tiene día al que pertenecer: se ignora en vez de
+        // adivinar cuál es.
+        const trozos = (match.freeDays || []).map((parte) => ({
+          date: parte.localDate,
+          startAt: parte.startAt,
+          endAt: parte.endAt,
+        }));
+
+        trozos.forEach((trozo) => {
+          if (!trozo.date || !trozo.startAt || !trozo.endAt) return;
+          const desde = minutosDelDia(trozo.startAt, timeZone);
+          const hasta = minutosDelDia(trozo.endAt, timeZone);
+          // Un tramo que acaba justo a medianoche mide hasta el final del día.
+          const fin = hasta <= desde ? DAY_MINUTES : hasta;
+          if (fin <= desde) return;
+          añadir(trozo.date, {
+            ...base,
+            start: desde,
+            end: fin,
+            minutes: fin - desde,
+          });
+        });
+      });
+      return;
+    }
+
+    // Sin tramos con hora (una escala sin `matches`, por ejemplo): el grupo
+    // ya trae su ventana.
+    if (grupo.matches?.length === 0 && grupo.date) return;
+  });
+
+  // Dentro de un día, los tramos van en orden temporal y sin solaparse en la
+  // pintura: si dos coincidencias comparten franja, la más intensa manda.
+  porDia.forEach((tramos, clave) => {
+    porDia.set(clave, depurarDia(tramos));
+  });
+
+  return porDia;
+}
+
+/** Día del mes (`AAAA-MM-DD`) a partir de una fecha local.
+ *
+ * Con cero delante, igual que `localDate` en el resto del proyecto. Sin él,
+ * la clave que genera el calendario no coincidía con la que genera el motor
+ * de coincidencias y el día salía siempre vacío.
+ */
+export function dayKeyOf(year, month, day) {
+  const mm = String(month).padStart(2, "0");
+  const dd = String(day).padStart(2, "0");
+  return `${year}-${mm}-${dd}`;
+}
+
+/**
+ * Minutos desde la medianoche de un instante, en la zona del calendario.
+ *
+ * Se calcula sobre el reloj de la zona, no sobre UTC: las 14:05 de Madrid son
+ * las 845 en el eje, se cambie la hora o no.
+ */
+export function minutosDelDia(iso, timeZone) {
+  const partes = new Intl.DateTimeFormat("en-GB", {
+    timeZone: timeZone || "Europe/Madrid",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(iso));
+  const valor = (tipo) => Number(partes.find((p) => p.type === tipo)?.value || 0);
+  return valor("hour") * 60 + valor("minute");
+}
+
+/**
+ * Quita solapes dentro de un día.
+ *
+ * En una casilla estrecha no se pueden pintar dos barras superpuestas y que se
+ * entiendan. Cuando dos tramos comparten franja se queda el que afecta a más
+ * gente, y el otro se recorta o se descarta. El detalle del día sí los enseña
+ * todos.
+ */
+function depurarDia(tramos) {
+  if (tramos.length <= 1) return tramos;
+
+  // Los días libres ya cubren todo el día: si hay uno, manda y no se pinta
+  // nada encima.
+  const diaLibre = tramos.find((tramo) => tramo.kind === "dayoff");
+  if (diaLibre) return [diaLibre];
+
+  const ordenados = [...tramos].sort(
+    (a, b) =>
+      b.intensity - a.intensity || b.minutes - a.minutes || a.start - b.start,
+  );
+  const elegidos = [];
+  ordenados.forEach((tramo) => {
+    const solapa = elegidos.some(
+      (otro) => tramo.start < otro.end && tramo.end > otro.start,
+    );
+    if (!solapa) elegidos.push(tramo);
+  });
+  return elegidos.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * Resumen de un día para la casilla: cuántos tramos, cuánto suman y quiénes.
+ *
+ * La casilla no puede contar la historia entera, pero sí lo justo para que se
+ * sepa si ese día merece un toque.
+ */
+export function summarizeDay(tramos = []) {
+  if (!tramos.length) {
+    return { count: 0, minutes: 0, people: [], strongest: null };
+  }
+  const gente = new Map();
+  tramos.forEach((tramo) =>
+    (tramo.people || []).forEach((persona) => {
+      if (!gente.has(persona.id)) gente.set(persona.id, persona);
+    }),
+  );
+  const strongest = tramos.reduce(
+    (mejor, tramo) => (tramo.intensity > mejor.intensity ? tramo : mejor),
+    tramos[0],
+  );
+  return {
+    count: tramos.length,
+    minutes: tramos.reduce((suma, tramo) => suma + tramo.minutes, 0),
+    people: [...gente.values()],
+    strongest,
+  };
+}
+
+/**
+ * Fila del día para la vista diaria: por persona, sus actividades y las
+ * franjas en que coincide.
+ *
+ * Devuelve una fila por persona con sus bloques en minutos del día, más las
+ * franjas comunes que cruzan todas las filas. Es lo que permite contestar
+ * «quién, a qué hora y cuánto» de un vistazo.
+ *
+ * @param {object[]} users personas a pintar: `{ id, username, events }`
+ * @param {object[]} grupos coincidencias del mes
+ * @param {object} opciones `{ year, month, day, timeZone }`
+ */
+export function buildDayTimeline(users = [], grupos = [], options = {}) {
+  const { year, month, day, timeZone = "Europe/Madrid" } = options;
+  const clave = dayKeyOf(year, month, day);
+
+  // Solo las actividades que tocan **este** día: sin esto se pintaban todas
+  // las del mes apiladas en la misma fila.
+  const claveDia = dayKeyOf(year, month, day);
+  const delDia = (event) => {
+    if (!event.startsAt) return false;
+    const inicio = new Date(event.startsAt).getTime();
+    if (!Number.isFinite(inicio)) return false;
+    const diaInicio = new Intl.DateTimeFormat("en-CA", { timeZone }).format(
+      new Date(inicio),
+    );
+    if (diaInicio === claveDia) return true;
+    // Un vuelo que cruza la medianoche sigue en el aire al empezar el día.
+    const fin = event.endsAt ? new Date(event.endsAt).getTime() : inicio;
+    if (!Number.isFinite(fin) || fin <= inicio) return false;
+    const diaFin = new Intl.DateTimeFormat("en-CA", { timeZone }).format(
+      new Date(fin - 1),
+    );
+    return diaInicio < claveDia && diaFin >= claveDia;
+  };
+
+  const filas = users.map((user) => ({
+    id: user.id,
+    username: user.username,
+    blocks: (user.events || [])
+      .filter(delDia)
+      .map((event) => {
+        const inicioDelDia = new Date(
+          `${claveDia}T00:00:00`,
+        ).getTime();
+        const start =
+          new Date(event.startsAt).getTime() < inicioDelDia
+            ? 0
+            : minutosDelDia(event.startsAt, timeZone);
+        return {
+          event,
+          start,
+          end: finDelDia(event.startsAt, event.endsAt, timeZone),
+        };
+      })
+      .filter((block) => block.end > block.start),
+  }));
+
+  const segments = (buildMonthSegments(grupos, {
+    peopleCount: users.length,
+    timeZone,
+  }).get(clave) || []).sort((a, b) => a.start - b.start);
+
+  return { clave, filas, segments };
+}
+
+/** Minutos del final; si acaba a medianoche, hasta el borde del día. */
+function finDelDia(startIso, endIso, timeZone) {
+  const fin = minutosDelDia(endIso, timeZone);
+  const inicio = minutosDelDia(startIso, timeZone);
+  if (fin > inicio) return fin;
+  // Cruza la medianoche: lo que cae en este día llega hasta las 24:00.
+  const mismoDia =
+    new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(startIso)) ===
+    new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(endIso));
+  return mismoDia ? fin : DAY_MINUTES;
+}

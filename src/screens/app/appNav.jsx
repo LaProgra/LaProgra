@@ -134,6 +134,8 @@ export function AppNav({
   onLogout,
   syncFailure = null,
   showTimeZoneNotice = false,
+  showMatches = false,
+  onToggleMatches,
 }) {
   const [compactMenuOpen, setCompactMenuOpen] = useState(false);
   // En escritorio, PDF y uso horario viven en un sub-menu: en la columna
@@ -164,7 +166,7 @@ export function AppNav({
   const items = [
     ["calendar", CalendarDays, "Calendario"],
     ["summary", BarChart3, "Resumen"],
-    ["compare", Users, "Comparar"],
+    ["compare", Users, "Amigos"],
     ["settings", Settings, "Ajustes"],
   ];
 
@@ -289,14 +291,30 @@ export function AppNav({
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-black/[.08] bg-white/90 px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl dark:border-white/[.08] dark:bg-[#101216]/90 lg:hidden">
         <div className="mx-auto grid max-w-md grid-cols-3 items-center">
           <div className="justify-self-start"><ProfileMenuMark compact alert={hasSyncFailure} onOpenSummary={() => setActive("summary")} onOpenSettings={() => setActive("settings")} onLogout={onLogout} /></div>
-          <button type="button" onClick={() => setActive("compare")} className={`flex min-h-13 min-w-20 flex-col items-center justify-center gap-1 justify-self-center rounded-xl text-[10px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${active === "compare" ? "text-[#176BFF]" : "text-slate-500 dark:text-slate-400"}`}><Users size={21} strokeWidth={active === "compare" ? 2.5 : 2} />Comparar</button>
+          {/* El botón central ya no navega: alterna la lectura del calendario
+              entre actividades y coincidencias. Amistades queda en el menú. */}
+          <button
+            type="button"
+            onClick={() => {
+              if (active !== "calendar") setActive("calendar");
+              onToggleMatches?.();
+            }}
+            aria-pressed={showMatches}
+            className={`flex min-h-13 min-w-20 flex-col items-center justify-center gap-1 justify-self-center rounded-xl text-[10px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${showMatches ? "text-[#176BFF]" : "text-slate-500 dark:text-slate-400"}`}
+          >
+            <Users size={21} strokeWidth={showMatches ? 2.5 : 2} />
+            {showMatches ? "Actividades" : "Coincidencias"}
+          </button>
           <button type="button" onClick={() => setCompactMenuOpen((value) => !value)} aria-label="Acciones del calendario" aria-expanded={compactMenuOpen} className="grid h-11 w-11 place-items-center justify-self-end rounded-[14px] text-slate-600 transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-slate-300 dark:hover:bg-white/[.07]">{compactMenuOpen ? <X size={22} /> : <Menu size={23} />}</button>
         </div>
       </nav>
       {compactMenuOpen && <>
         <button type="button" aria-label="Cerrar acciones" onClick={() => setCompactMenuOpen(false)} className="fixed inset-0 z-[90] bg-black/25 backdrop-blur-[1px] lg:hidden" />
         <section aria-label="Acciones y uso horario" className="fixed bottom-[calc(72px+env(safe-area-inset-bottom))] right-3 z-[91] w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-[22px] border border-black/[.08] bg-white p-3 shadow-2xl dark:border-white/[.1] dark:bg-[#181B20] lg:hidden">
-          <div className={`grid gap-2 ${active === "calendar" ? "mb-3 grid-cols-3" : "grid-cols-2"}`}>
+          {/* En «Amigos» solo hay Horarios y Amigos: dos huecos, no tres. */}
+          <div
+            className={`mb-3 grid gap-2 ${active === "compare" ? "grid-cols-2" : "grid-cols-3"}`}
+          >
             {active !== "compare" && (
               <button type="button" onClick={() => runCalendarAction("create")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-[#176BFF] text-[11px] font-semibold text-white"><Plus size={19} />Crear</button>
             )}
@@ -304,6 +322,24 @@ export function AppNav({
             {(active === "calendar" || active === "compare") && (
               <button type="button" onClick={() => runCalendarAction("toggle-times")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Clock3 size={19} />Horarios</button>
             )}
+            {/* Amistades: en compacto el botón central alterna la lectura del
+                calendario, así que la pantalla de amistades no vivía en ningún
+                sitio. Va aquí, con las demás acciones. */}
+            <button
+              type="button"
+              onClick={() => {
+                setCompactMenuOpen(false);
+                setActive("compare");
+              }}
+              className={`flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] text-[11px] font-semibold ${
+                active === "compare"
+                  ? "bg-blue-50 text-[#176BFF] dark:bg-blue-950/50 dark:text-blue-300"
+                  : "bg-slate-50 text-slate-700 dark:bg-white/[.06] dark:text-slate-200"
+              }`}
+            >
+              <Users size={19} />
+              Amigos
+            </button>
           </div>
           {(active === "calendar" || active === "compare") && (
             <TimeZoneSelector

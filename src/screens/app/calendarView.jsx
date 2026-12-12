@@ -21,6 +21,9 @@ import {
   isLocalMode,
 } from "../../lib/displayTime";
 import { getAirportTimeZone } from "../../lib/airports";
+import { buildMonthSegments } from "../../lib/matchCalendar";
+import { MatchDayCell } from "./matchCalendar";
+import { DayTimeline } from "./dayTimeline";
 import { ProfileMenuMark } from "../../components/shared";
 import {
   getEventDayIndicator,
@@ -225,9 +228,17 @@ export function CalendarView({
   onAddManualEvent,
   includeManualEventsInPdf = true,
   readOnly = false,
+  matchGroups = [],
+  matchUsers = [],
+  peopleCount = 2,
+  showMatches = false,
+  onToggleMatches,
+  onOpenFriends,
+  matchesLoading = false,
 }) {
   const [view, setView] = useState("mes");
   const [selected, setSelected] = useState(null);
+  const [timelineDay, setTimelineDay] = useState(null);
 
   const [showManualModal, setShowManualModal] = useState(false);
   const monthScrollRef = useRef(null);
@@ -371,6 +382,14 @@ export function CalendarView({
       return leftTime - rightTime;
     });
   });
+  /* Las coincidencias, colocadas en la rejilla del mes. Es la misma rejilla
+   * que el modo actividades: solo cambia lo que se dibuja dentro de la
+   * casilla, para que la transición no rompa el sitio donde estaba mirando. */
+  const segmentsByDay = buildMonthSegments(matchGroups, {
+    peopleCount,
+    timeZone,
+  });
+
   const todayKey = `${today.year}-${today.month}-${today.day}`;
   const agendaDays = Array.from(
     new Set(Object.keys(eventsByVisibleDay)),
@@ -460,6 +479,32 @@ export function CalendarView({
               </button>
             </div>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+          {/* Dos lecturas del mismo calendario: las actividades de cada uno y
+              las coincidencias entre todos. El conmutador es lo único que
+              cambia; la rejilla, los días y el mes son los mismos. */}
+          {onToggleMatches && (
+            <div className="flex rounded-[12px] bg-slate-200/70 p-1 dark:bg-white/[.07]">
+              {[
+                [false, "Actividades"],
+                [true, "Coincidencias"],
+              ].map(([value, etiqueta]) => (
+                <button
+                  key={etiqueta}
+                  type="button"
+                  onClick={() => value !== showMatches && onToggleMatches()}
+                  aria-pressed={showMatches === value}
+                  className={`min-h-8 rounded-[9px] px-3 text-xs font-semibold transition ${
+                    showMatches === value
+                      ? "bg-white text-slate-950 shadow-sm dark:bg-white/15 dark:text-white"
+                      : "text-slate-500"
+                  }`}
+                >
+                  {etiqueta}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex rounded-[12px] bg-slate-200/70 p-1 dark:bg-white/[.07]">
             {["mes", "agenda"].map((value) => (
               <button
@@ -471,9 +516,40 @@ export function CalendarView({
               </button>
             ))}
           </div>
+          </div>
         </div>
       </div>
-      {view === "mes" ? (
+      {/* Sin amistades no hay nada que comparar: mejor decirlo y ofrecer el
+          sitio donde se eligen, que enseñar una rejilla vacía sin explicación. */}
+      {showMatches && matchesLoading ? (
+        <section className="mt-4 flex flex-col items-center gap-3 rounded-[18px] border border-black/[.07] bg-white px-6 py-12 text-center dark:border-white/[.08] dark:bg-[#14171A] sm:rounded-[22px]">
+          <span
+            className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-[#176BFF]"
+            aria-hidden="true"
+          />
+          <p className="text-sm font-semibold">Buscando coincidencias…</p>
+          <p className="max-w-sm text-xs text-slate-500 dark:text-slate-400">
+            Estamos leyendo las programaciones de tus amistades.
+          </p>
+        </section>
+      ) : showMatches && !matchUsers.length ? (
+        <section className="mt-4 flex flex-col items-center gap-3 rounded-[18px] border border-dashed border-black/[.12] bg-white px-6 py-12 text-center dark:border-white/[.15] dark:bg-[#14171A] sm:rounded-[22px]">
+          <p className="text-sm font-semibold">Todavía no hay nadie con quien comparar</p>
+          <p className="max-w-sm text-xs text-slate-500 dark:text-slate-400">
+            Elige amistades y sus programaciones aparecerán aquí junto a la
+            tuya, con los ratos en que coincidís.
+          </p>
+          {onOpenFriends && (
+            <button
+              type="button"
+              onClick={onOpenFriends}
+              className="mt-1 rounded-full bg-[#176BFF] px-4 py-2 text-sm font-semibold text-white"
+            >
+              Elegir amistades
+            </button>
+          )}
+        </section>
+      ) : view === "mes" ? (
         <motion.section
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -492,7 +568,47 @@ export function CalendarView({
           </div>
           <div ref={monthScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <div className="grid grid-cols-7">
-              {monthDays.map((day, index) => (
+              {monthDays.map((day, index) => {
+                const comunes = { dayRef: undefined };
+                if (showMatches) {
+                  const fecha = new Date(day.year, day.month - 1, day.day);
+                  return (
+                    <MatchDayCell
+                      key={index}
+                      date={day}
+                      index={index}
+                      isToday={
+                        day.day === today.day &&
+                        day.month === today.month &&
+                        day.year === today.year
+                      }
+                      isPast={
+                        Date.UTC(day.year, day.month - 1, day.day) <
+                        Date.UTC(today.year, today.month - 1, today.day)
+                      }
+                      isOutsideMonth={
+                        day.month !== day.visibleMonth ||
+                        day.year !== day.visibleYear
+                      }
+                      isLastRow={index >= monthDays.length - 7}
+                      segments={
+                        // Misma clave que buildMonthSegments: el mes y el día
+                        // van con cero («2026-12-02»), no a pelo.
+                        segmentsByDay.get(
+                          `${day.year}-${String(day.month).padStart(2, "0")}-${String(day.day).padStart(2, "0")}`,
+                        ) || []
+                      }
+                      onSelect={() =>
+                        setTimelineDay({
+                          year: fecha.getFullYear(),
+                          month: fecha.getMonth() + 1,
+                          day: fecha.getDate(),
+                        })
+                      }
+                    />
+                  );
+                }
+                return (
                 <CalendarDay
                   key={index}
                   dayRef={
@@ -521,7 +637,8 @@ export function CalendarView({
                   timeZonePreference={preferencia}
                   onSelect={setSelected}
                 />
-              ))}
+                );
+              })}
             </div>
           </div>
         </motion.section>
@@ -694,6 +811,20 @@ export function CalendarView({
         </>
       )}
       {!readOnly && showManualModal && <ManualEventModal theme={theme} timeZone={timeZone} onClose={() => setShowManualModal(false)} onSave={onAddManualEvent} />}
+      {timelineDay && (
+        <DayTimeline
+          year={timelineDay.year}
+          month={timelineDay.month}
+          day={timelineDay.day}
+          users={[
+            { id: "me", username: "Tú", events: Object.values(scheduleEvents || {}).flat() },
+            ...matchUsers,
+          ]}
+          groups={matchGroups}
+          timeZone={timeZone}
+          onClose={() => setTimelineDay(null)}
+        />
+      )}
     </div>
   );
 }

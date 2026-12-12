@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { CalendarView } from "./calendarView";
+import { CoincidenciasDelMes } from "./coincidenciasDelMes";
 import { Button, Input } from "../../components/shared";
 import {
   compareFriendSchedules,
@@ -224,18 +225,14 @@ const kindOf = (item) =>
     ? item.kind
     : "airport";
 
-/* Icono y colores de cada tipo de coincidencia.
- *
- * Las galletas de la lista usaban solo `flight` y `city`, así que todo lo
- * demás —días libres incluidos— caía en el azul de «Escala» con una torre de
- * control. La leyenda decía una cosa y las galletas otra. */
 /* Color de cada tipo de coincidencia, en un solo sitio.
  *
- * `card` es el fondo de la tarjeta y `icon` el círculo del icono: antes vivían
- * duplicados dentro de `UnifiedMatchCard` y se habían desincronizado (la
- * tarjeta pintaba la escala en azul y la leyenda en rojo, el rato libre en
- * verde y la leyenda en naranja). Ahora la tarjeta lee de aquí y no puede
- * volver a pasar. */
+ * `card` era el fondo de la tarjeta de la lista y `icon` el círculo del icono:
+ * antes vivían duplicados y se habían desincronizado (la tarjeta pintaba la
+ * escala en azul y la leyenda en rojo, el rato libre en verde y la leyenda en
+ * naranja). La lista ya no existe, pero `active`/`idle` siguen fijando el color
+ * de la leyenda y la barra del mes, así que la regla sigue: un color por tipo,
+ * en un solo sitio. */
 export const KIND_STYLES = {
   // En vuelo: violeta. Compartir un vuelo es raro y bueno.
   flight: { icon: Plane, active: "bg-violet-600 text-white", idle: "bg-violet-50 text-violet-700 dark:bg-violet-950/25 dark:text-violet-300", card: "border-violet-200 bg-violet-50/70 dark:border-violet-900/60 dark:bg-violet-950/25", iconTone: "bg-violet-100 text-violet-700 dark:bg-violet-900/50 dark:text-violet-200" },
@@ -287,17 +284,6 @@ export function buildCalendarEvents(users = [], userIds = [], options = {}) {
     }, {});
 }
 
-export function buildMarkers(groups = []) {
-  return (groups || []).map((group) => ({
-    key: group.key,
-    kind: group.locationType,
-    // Las galletas dicen de qué son: una fecha suelta en azul no se distingue
-    // de una escala, y el día con tres coincidencias tampoco dice de qué son
-    // las tres.
-    count: group.matches.length,
-    label: formatShortRange(group.date, group.dateEnd),
-  }));
-}
 
 function Avatar({ username, palette, size = "md" }) {
   const sizes = {
@@ -315,31 +301,6 @@ function Avatar({ username, palette, size = "md" }) {
   );
 }
 
-function Segmented({ value, onChange, options, disabled }) {
-  return (
-    <div
-      role="group"
-      className={`inline-flex rounded-full bg-slate-100 p-1 dark:bg-white/[.08] ${disabled ? "opacity-50" : ""}`}
-    >
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          disabled={disabled}
-          aria-pressed={value === option.value}
-          onClick={() => onChange(option.value)}
-          className={`rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors ${focusRing} ${
-            value === option.value
-              ? "bg-white text-slate-900 shadow-sm dark:bg-white/[.16] dark:text-white"
-              : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function MonthSelector({ monthLabel, onPrevious, onNext }) {
   return (
@@ -389,239 +350,6 @@ function Legend({ kinds }) {
   );
 }
 
-function SkeletonCards() {
-  return (
-    <div
-      className="mt-5 space-y-3"
-      aria-busy="true"
-      aria-label="Cargando coincidencias"
-    >
-      {[0, 1, 2].map((item) => (
-        <div
-          key={item}
-          className="animate-pulse rounded-2xl border border-black/[.05] p-4 dark:border-white/[.08]"
-        >
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-full bg-slate-200 dark:bg-white/[.1]" />
-            <div className="flex-1 space-y-2">
-              <div className="h-3.5 w-1/2 rounded bg-slate-200 dark:bg-white/[.1]" />
-              <div className="h-3 w-1/3 rounded bg-slate-100 dark:bg-white/[.06]" />
-            </div>
-          </div>
-          <div className="mt-4 h-8 w-2/3 rounded-full bg-slate-100 dark:bg-white/[.06]" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/* ───────────── Coincidencias ───────────── */
-
-/* Cada coincidencia gestiona su propio "expandido", así no se abren todas a la vez. */
-function participantExplanation(person, match) {
-  if (match.locationType === "dayoff" || match.locationType === "freetime") {
-    // Un rato libre no es «llega» ni «sale» de ningún sitio: la persona
-    // simplemente no trabaja. Antes caía en el caso de «en ciudad» y decía
-    // «Llega en VA · Sale en actividad», con eventos que no existen.
-    // `event` es el evento de descanso del día («VA», «L», «X»), si lo hay.
-    // Sin él, el día está libre porque no hay nada apuntado, que no es lo mismo
-    // que unas vacaciones declaradas.
-    const label = person.event?.label;
-    return label ? `No trabaja · ${label}` : "Sin nada programado";
-  }
-  if (match.locationType === "flight") {
-    const flight = person.flightNumber || match.flightNumber || "Vuelo";
-    const route = person.route || match.route;
-    return route ? `${flight} · ${route}` : flight;
-  }
-  if (match.locationType === "airport") {
-    const airport = person.airportIata || match.airportIata || "el aeropuerto";
-    // Tres situaciones distintas: firmar antes de volar, esperar una conexión
-    // en el mismo aeropuerto y estar de paso entre dos vuelos. Llamarlas todas
-    // «llega a» es lo que hacía ilegible la lista.
-    const action =
-      person.role === "firma"
-        ? `Firma en ${airport}`
-        : person.role === "connection"
-          ? `De paso en ${airport}`
-          : `Llega a ${airport}`;
-    const flight = person.flightNumber || "Actividad";
-    return `${action} · ${flight}${person.route ? ` · ${person.route}` : ""}`;
-  }
-  const place = person.airportIata || match.city || "la ciudad";
-  const arrival = person.startEvent?.type === "base"
-    ? `Ya estaba en ${place}`
-    : `Llega en ${eventSummary(person.startEvent || person.event)}`;
-  return `${arrival} · Sale en ${eventSummary(person.endEvent)}`;
-}
-
-function UnifiedMatchDetail({ match, colorFor, timeZone }) {
-  const [expanded, setExpanded] = useState(false);
-  return (
-    <div className="mt-3 rounded-xl bg-white/80 p-3 text-sm dark:bg-white/[.06]">
-      <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}
-        className={"inline-flex items-center gap-1 rounded text-xs font-semibold text-blue-700 dark:text-blue-300 " + focusRing}>
-        {expanded ? "Ocultar detalle" : "Ver vuelos y horarios"}
-        <ChevronDown size={14} className={`transition-transform ${expanded ? "rotate-180" : ""}`} />
-      </button>
-      {expanded && (
-        <div className="mt-3 space-y-3 border-t border-black/5 pt-3 dark:border-white/10">
-          {match.participants.map((person) => (
-            <div key={person.id} className="flex items-start gap-2.5">
-              <Avatar username={person.username} palette={colorFor(person.id)} size="sm" />
-              <div className="min-w-0">
-                <p className="font-medium">@{person.username}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">{participantExplanation(person, match)}</p>
-                {/* Un día libre o un rato libre no es una presencia continua:
-                    decir «2 dic 00:00 → 3 dic 00:00» no informa de nada. Lo
-                    útil es qué franjas quedan libres, y eso va arriba. */}
-                {person.presenceStartedAt &&
-                  person.presenceEndedAt &&
-                  match.locationType !== "dayoff" &&
-                  match.locationType !== "freetime" && (
-                    <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
-                      {formatDateTime(person.presenceStartedAt, timeZone)} → {formatDateTime(person.presenceEndedAt, timeZone)}
-                    </p>
-                  )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function UnifiedMatchCard({ group, colorFor, timeZone }) {
-  const inFlight = group.locationType === "flight";
-  const inCity = group.locationType === "city";
-  const isDayOff = group.locationType === "dayoff";
-  const isFreeTime = group.locationType === "freetime";
-  const primaryMatch = group.matches[0];
-  const category = inFlight
-    ? MATCH_CATEGORIES.flight
-    : inCity
-      ? MATCH_CATEGORIES.city
-      : isDayOff
-        ? MATCH_CATEGORIES.dayoff
-        : isFreeTime
-          ? MATCH_CATEGORIES.freetime
-          : MATCH_CATEGORIES.airport;
-  // El color sale de KIND_STYLES, el mismo que pinta la leyenda: la tarjeta
-  // decía «escala» en azul mientras la leyenda la decía en rojo.
-  const kind = inFlight
-    ? "flight"
-    : inCity
-      ? "city"
-      : isDayOff
-        ? "dayoff"
-        : isFreeTime
-          ? "freetime"
-          : "airport";
-  const { icon: Icon, card: tone, iconTone } = KIND_STYLES[kind];
-  const people = [...new Map(group.matches.flatMap((match) => match.participants).map((person) => [person.id, person])).values()];
-  // Un día libre ocupa el día entero: decir "dura 24 h" no informa de nada.
-  // Un rato libre, en cambio, es precisamente una duración.
-  const showDuration = !isDayOff;
-  /* Etiquetas de descanso con su dueño: «VA (Pedro)». Sin el dueño, «VA» se
-   * lee como si los dos estuvieran de vacaciones. */
-  /* Dónde están cuando coinciden. Un rato libre solo vale si es en el mismo
-   * sitio: el 1 de diciembre salía un rato de 07:35 a 22:15 que uno se pasaba
-   * en Ibiza. Si es la base de los dos, se dice, porque es la mitad de la
-   * gracia («estáis los dos en casa»). */
-  // Una racha es un rato de más de un día entero: nadie trabaja en medio. La
-  // noche del 1 al 2 cruza la medianoche pero son catorce horas, no una racha.
-  const esVentanaLarga =
-    isFreeTime && (primaryMatch.distanceMinutes || 0) >= 24 * 60;
-
-  const sitioDelRato = isFreeTime
-    ? primaryMatch.enCasa
-      ? `${primaryMatch.airportIata} (vuestra base)`
-      : primaryMatch.airportIata || primaryMatch.city || "el mismo sitio"
-    : null;
-
-  const labelOwners = Object.entries(group.labelsByUser || {})
-    .map(([id, valores]) => {
-      const nombre = people.find((person) => person.id === id)?.username;
-      return valores.length && nombre ? `${valores.join("/")} (${nombre})` : null;
-    })
-    .filter(Boolean);
-  return (
-    <article className={"rounded-2xl border p-4 " + tone}>
-      <div className="flex items-start gap-3">
-        <span className={"grid h-9 w-9 shrink-0 place-items-center rounded-full " + iconTone} aria-hidden="true"><Icon size={18} /></span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="font-semibold">
-                {isDayOff
-                  ? formatShortRange(group.date, group.dateEnd)
-                  : isFreeTime
-                    // Un rato que cruza la medianoche lleva las dos fechas:
-                    // «1 dic, 23:45 → 2 dic, 14:05». Con solo la hora de fin
-                    // no se sabe cuándo acaba. La ventana se fecha por donde
-                    // empieza, aunque acabe al día siguiente.
-                    ? formatWindow(primaryMatch.startedAt, primaryMatch.endedAt, timeZone)
-                      : `${formatDateTime(primaryMatch.startedAt, timeZone)} → ${formatDateTime(primaryMatch.endedAt, timeZone)}`}
-              </p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                {isDayOff
-                  ? labelOwners.length
-                    ? `Libres los dos · ${labelOwners.join(" · ")}`
-                    : "Libres los dos"
-                  : isFreeTime
-                    ? `${esVentanaLarga ? "Varios días libres seguidos" : "Libres a la vez"} en ${sitioDelRato}${labelOwners.length ? ` · ${labelOwners.join(" · ")}` : ""}`
-                    : inCity
-                    ? `Coincidencia en ${primaryMatch.city || "la ciudad"}${group.airports ? ` (${group.airports.join(" / ")})` : ""}`
-                    : labels[primaryMatch.type] || category}
-              </p>
-              {/* El rato que cruza la medianoche se explica día a día: así
-                  se ve qué parte es del 1 y qué parte del 2 sin tener que
-                  partir el rato en dos tarjetas. */}
-              {isFreeTime && (primaryMatch.freeDays?.length || 0) > 1 && (
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  {primaryMatch.freeDays
-                    .map(
-                      (part) =>
-                        `${formatShortDate(part.localDate)} ${horaCorta(part.startAt, timeZone)}–${part.endAt === part.startAt ? "" : horaCorta(part.endAt, timeZone)}`,
-                    )
-                    .join(" · ")}
-                </p>
-              )}
-              {/* Dos aeropuertos de la misma ciudad es una coincidencia débil:
-                  hay que decirlo, no esconderlo detrás de "en París". */}
-              {group.confidence === "weak" && !isDayOff && (
-                <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-white/[.08] dark:text-slate-300">
-                  <MapPin size={11} />
-                  Aeropuertos distintos: hay que moverse
-                </p>
-              )}
-            </div>
-            {showDuration && (
-              <span className="inline-flex shrink-0 rounded-full bg-white/70 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-white/[.08] dark:text-slate-200">
-                {/* Con el día partido por un vuelo no hay «una» duración: hay
-                    dos ratos y el mayor es el que se puede aprovechar de
-                    verdad. Decir «dura 22 h» era sumar los dos y saltarse el
-                    vuelo que va en medio. */}
-                {`Dura ${formatDuration(primaryMatch.distanceMinutes)}`}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-      <ul className="mt-3 flex flex-wrap gap-1.5">
-        {people.map((person) => (
-          <li key={person.id} className="flex items-center gap-1.5 rounded-full bg-white/80 py-1 pl-1 pr-2.5 text-xs font-medium dark:bg-white/[.08]">
-            <Avatar username={person.username} palette={colorFor(person.id)} size="xs" />@{person.username}
-          </li>
-        ))}
-      </ul>
-      {group.matches.map((match, index) => (
-        <UnifiedMatchDetail key={`${match.startedAt}-${index}`} match={match} colorFor={colorFor} timeZone={timeZone} />
-      ))}
-    </article>
-  );
-}
 
 function AddFriendModal({ open, onClose }) {
   const [query, setQuery] = useState("");
@@ -802,8 +530,6 @@ function CompareBody({
   const [loading, setLoading] = useState(true);
   const [loadingEvents, setLoadingEvents] = useState(false);
   const [error, setError] = useState("");
-  const [mode, setMode] = useState("any");
-  const [activeGroup, setActiveGroup] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [responding, setResponding] = useState(null);
   const [cancelling, setCancelling] = useState(null);
@@ -904,13 +630,12 @@ function CompareBody({
   const matches = useMemo(
     () =>
       compareFriendSchedules(flatten(schedule), friendEvents, {
-        mode,
         month,
         year,
         baseIata: profile?.base,
         timeZone,
       }),
-    [schedule, friendEvents, mode, month, year, profile?.base, timeZone],
+    [schedule, friendEvents, month, year, profile?.base, timeZone],
   );
   const allGroups = useMemo(() => groupFriendMatches(matches), [matches]);
 
@@ -942,38 +667,19 @@ function CompareBody({
     [calendarUsers, calendarUserIds, colorFor, timeZone],
   );
 
-  /* La tarjeta elegida deja de valer en cuanto cambia lo que la rodea:
-   * amistades, modo, mes o los turnos que llegan. Si el grupo elegido ya no
-   * está, el filtro dejaba la lista vacía aunque hubiera coincidencias, y la
-   * pantalla parecía no tener resultados.
-   *
-   * Se comprueba aquí, sobre los grupos reales, en vez de acordarse de anular
-   * la selección en cada sitio que puede cambiar la lista. */
-  const activeGroupValido =
-    activeGroup && allGroups.some((group) => group.key === activeGroup)
-      ? activeGroup
-      : null;
-  useEffect(() => {
-    if (activeGroup && !activeGroupValido) setActiveGroup(null);
-  }, [activeGroup, activeGroupValido]);
-
-  const groups = activeGroupValido
-    ? allGroups.filter((group) => group.key === activeGroupValido)
-    : allGroups;
-
-  // Depende de los grupos: recalcularlo en cada render era trabajo tirado.
-  const markers = useMemo(() => buildMarkers(allGroups), [allGroups]);
-
   /* Tipos de coincidencia presentes este mes: alimentan la leyenda. */
-  const legendKinds = useMemo(
-    () => new Set(markers.map(kindOf)),
-    [markers],
-  );
+  const legendKinds = useMemo(() => {
+    const kinds = new Set();
+    allGroups.forEach((group) => {
+      const kind = kindOf({ kind: group.locationType });
+      if (kind) kinds.add(kind);
+    });
+    return kinds;
+  }, [allGroups]);
 
   const changeMonth = (offset) => {
     const next = new Date(year, month - 1 + offset, 1);
     onPeriodChange?.({ month: next.getMonth() + 1, year: next.getFullYear() });
-    setActiveGroup(null);
   };
 
   const toggleFriend = (id) =>
@@ -1370,16 +1076,6 @@ function CompareBody({
               </div>
               {selected.length > 0 && (
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  {selected.length >= 2 && (
-                    <Segmented
-                      value={mode}
-                      onChange={setMode}
-                      options={[
-                        { value: "any", label: "Cualquiera" },
-                        { value: "all", label: "Todos" },
-                      ]}
-                    />
-                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1410,59 +1106,33 @@ function CompareBody({
                   />
                 </div>
 
-                {!loadingEvents && markers.length > 0 && (
-                  <>
-                    <Legend kinds={legendKinds} />
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {markers.map((marker) => {
-                        const kind = kindOf(marker);
-                        const { icon: Icon, active: activeTone, idle } =
-                          KIND_STYLES[kind];
-                        const active = activeGroup === marker.key;
-                        return (
-                          <button
-                            key={marker.key}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() =>
-                              setActiveGroup(active ? null : marker.key)
-                            }
-                            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${focusRing} ${
-                              active ? activeTone : idle
-                            }`}
-                          >
-                            <Icon size={13} aria-hidden="true" />
-                            {marker.label}
-                            {marker.count > 1 && (
-                              <span className="font-normal opacity-80">· {marker.count}</span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
+                {/* Solo la leyenda: dice de qué tipo son las coincidencias del
+                    mes. Las galletas filtraban la lista de tarjetas, y esa
+                    lista ya no existe. */}
+                {!loadingEvents && legendKinds.size > 0 && (
+                  <Legend kinds={legendKinds} />
                 )}
 
-                {loadingEvents ? (
-                  <SkeletonCards />
-                ) : (
-                  <div className="mt-5 space-y-3">
-                    {groups.map((group) => (
-                      <UnifiedMatchCard
-                        key={group.key}
-                        group={group}
-                        colorFor={colorFor}
-                        timeZone={timeZone}
-                      />
-                    ))}
-                    {!groups.length && (
-                      <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500 dark:bg-white/[.04] dark:text-slate-400">
-                        No hemos encontrado coincidencias en {monthLabel}.
-                        Prueba con otro mes o con otras amistades.
-                      </p>
-                    )}
-                  </div>
-                )}
+                {/* Decisión: la lista de tarjetas desaparece y en su sitio va
+                   * el calendario, ya en modo coincidencias. Las horas, la
+                   * duración y con quién se ve tocando el día; la lista
+                   * repetía esa información en otro sitio y en móvil la
+                   * empujaba dos pantallas hacia abajo.
+                   *
+                   * No es un botón que lleva a otra pantalla: la rejilla está
+                   * aquí mismo, para no perder de vista el mes que se está
+                   * mirando. */}
+                  <CoincidenciasDelMes
+                    groups={allGroups}
+                    users={calendarUsers}
+                    colorFor={colorFor}
+                    timeZone={timeZone}
+                    year={year}
+                    month={month}
+                    monthLabel={monthLabel}
+                    loading={loadingEvents}
+                    onPeriodChange={onPeriodChange}
+                  />
               </>
             ) : (
               <div className="mt-5 flex flex-col items-center rounded-2xl border border-dashed border-slate-300 px-6 py-10 text-center dark:border-white/15">
@@ -1473,8 +1143,8 @@ function CompareBody({
                   Aquí verás cuándo coincidís
                 </p>
                 <p className="mt-1 max-w-xs text-sm text-slate-500 dark:text-slate-400">
-                  Marca a alguien de la lista y buscaremos vuelos, ciudades y
-                  días libres en común.
+                  Marca a quién quieres comparar y el mes se llenará con los
+                  vuelos, las ciudades y los días libres en común.
                 </p>
               </div>
             )}
