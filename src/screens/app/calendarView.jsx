@@ -24,6 +24,8 @@ import { getAirportTimeZone } from "../../lib/airports";
 import { buildMonthSegments } from "../../lib/matchCalendar";
 import { MatchDayCell } from "./matchCalendar";
 import { DayTimeline } from "./dayTimeline";
+import { FriendPicker } from "./friendPicker";
+import { buildCalendarEvents, MatchLegend } from "./matchCalendar";
 import { ProfileMenuMark } from "../../components/shared";
 import {
   getEventDayIndicator,
@@ -141,6 +143,17 @@ export function Slab({
       className={`slab flex w-full flex-col justify-center overflow-hidden rounded-[8px] border px-0.5 py-1 text-center transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${showsTime ? "min-h-[36px]" : "min-h-[22px]"} ${slabStyle}`}
     >
       <div className="slab__label whitespace-nowrap font-extrabold leading-tight tracking-wide">
+        {/* La marca de quién es: una inicial diminuta delante. Los tuyos no la
+            llevan —eres tú por defecto— y los de un amigo sí, para no
+            confundir su vuelo con el tuyo en la misma casilla. */}
+        {event.ownerName && !event.ownerIsMe && (
+          <span
+            className="mr-0.5 inline-block rounded-sm bg-white/70 px-0.5 text-[8px] font-bold uppercase leading-none text-slate-700 dark:bg-black/30 dark:text-slate-200"
+            title={`Actividad de @${event.ownerName}`}
+          >
+            {event.ownerName.slice(0, 2)}
+          </span>
+        )}
         {event.situated ? `[${event.label}]` : event.label}
       </div>
       {showsTime && (
@@ -231,6 +244,10 @@ export function CalendarView({
   matchGroups = [],
   matchUsers = [],
   peopleCount = 2,
+  friends = [],
+  friendIds = [],
+  onFriendIdsChange,
+  matchColorFor,
   showMatches = false,
   onToggleMatches,
   onOpenFriends,
@@ -382,6 +399,32 @@ export function CalendarView({
       return leftTime - rightTime;
     });
   });
+  /* Las actividades de las amistades elegidas se cuelgan del mismo mapa, cada
+   * una con el color de su dueño. Así el mes enseña a la vez tus vuelos y los
+   * suyos: de un vistazo se entiende por qué un día coincidís y otro no, sin
+   * cambiar de lectura ni abrir otra pantalla.
+   *
+   * `buildCalendarEvents` devuelve el día del mes como número, mientras que tú
+   * ya estás en `AAAA-M-D`: se normaliza aquí para que ambos caigan en la
+   * misma casilla. */
+  const eventosDeAmigos = buildCalendarEvents(
+    matchUsers,
+    friends.map((friend) => friend.id),
+    { timeZone, colorFor: matchColorFor },
+  );
+  Object.entries(eventosDeAmigos).forEach(([dia, dayEvents]) => {
+    const clave = `${schedulePeriod.year}-${schedulePeriod.month}-${dia}`;
+    (eventsByVisibleDay[clave] ||= []).push(...dayEvents);
+  });
+  // Ordenar otra vez: los turnos del amigo acaban de entrar y tienen hora.
+  Object.values(eventsByVisibleDay).forEach((dayEvents) => {
+    dayEvents.sort((left, right) => {
+      const leftTime = Date.parse(left.startsAt || left.firmaAt || "") || 0;
+      const rightTime = Date.parse(right.startsAt || right.firmaAt || "") || 0;
+      return leftTime - rightTime;
+    });
+  });
+
   /* Las coincidencias, colocadas en la rejilla del mes. Es la misma rejilla
    * que el modo actividades: solo cambia lo que se dibuja dentro de la
    * casilla, para que la transición no rompa el sitio donde estaba mirando. */
@@ -483,7 +526,10 @@ export function CalendarView({
           {/* Dos lecturas del mismo calendario: las actividades de cada uno y
               las coincidencias entre todos. El conmutador es lo único que
               cambia; la rejilla, los días y el mes son los mismos. */}
-          {onToggleMatches && (
+          {/* Sin amistades no hay nada que comparar: enseñar el conmutador a
+              quien no tiene a nadie sería ofrecer una puerta cerrada. Aparece
+              en cuanto llega la primera. */}
+          {onToggleMatches && friends.length > 0 && view === "mes" && (
             <div className="flex rounded-[12px] bg-slate-200/70 p-1 dark:bg-white/[.07]">
               {[
                 [false, "Actividades"],
@@ -519,9 +565,24 @@ export function CalendarView({
           </div>
         </div>
       </div>
+      {/* A quién estás mirando. Con una sola amistad no hay nada que elegir y
+          no se enseña; a partir de dos, una fila fina que se despliega. */}
+      {friends.length > 1 && (
+        <FriendPicker
+          friends={friends}
+          selectedIds={friendIds}
+          onChange={onFriendIdsChange}
+        />
+      )}
+      {showMatches && view === "mes" && (
+        <MatchLegend
+          kinds={[...new Set(matchGroups.map((grupo) => grupo.locationType))]}
+        />
+      )}
+
       {/* Sin amistades no hay nada que comparar: mejor decirlo y ofrecer el
           sitio donde se eligen, que enseñar una rejilla vacía sin explicación. */}
-      {showMatches && matchesLoading ? (
+      {showMatches && view === "mes" && matchesLoading ? (
         <section className="mt-4 flex flex-col items-center gap-3 rounded-[18px] border border-black/[.07] bg-white px-6 py-12 text-center dark:border-white/[.08] dark:bg-[#14171A] sm:rounded-[22px]">
           <span
             className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-[#176BFF]"
@@ -532,12 +593,14 @@ export function CalendarView({
             Estamos leyendo las programaciones de tus amistades.
           </p>
         </section>
-      ) : showMatches && !matchUsers.length ? (
+      ) : showMatches && view === "mes" && !matchUsers.length ? (
         <section className="mt-4 flex flex-col items-center gap-3 rounded-[18px] border border-dashed border-black/[.12] bg-white px-6 py-12 text-center dark:border-white/[.15] dark:bg-[#14171A] sm:rounded-[22px]">
-          <p className="text-sm font-semibold">Todavía no hay nadie con quien comparar</p>
+          <p className="text-sm font-semibold">
+            No hay ninguna amistad elegida
+          </p>
           <p className="max-w-sm text-xs text-slate-500 dark:text-slate-400">
-            Elige amistades y sus programaciones aparecerán aquí junto a la
-            tuya, con los ratos en que coincidís.
+            Una coincidencia es de dos: elige al menos una amistad para ver
+            cuándo os encontráis.
           </p>
           {onOpenFriends && (
             <button
@@ -569,8 +632,8 @@ export function CalendarView({
           <div ref={monthScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <div className="grid grid-cols-7">
               {monthDays.map((day, index) => {
-                const comunes = { dayRef: undefined };
-                if (showMatches) {
+                // Solo en la rejilla del mes: la agenda tiene su propia forma.
+                if (showMatches && view === "mes") {
                   const fecha = new Date(day.year, day.month - 1, day.day);
                   return (
                     <MatchDayCell
@@ -822,6 +885,7 @@ export function CalendarView({
           ]}
           groups={matchGroups}
           timeZone={timeZone}
+          colorFor={matchColorFor}
           onClose={() => setTimelineDay(null)}
         />
       )}

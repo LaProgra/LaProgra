@@ -1,10 +1,42 @@
 import { useMemo } from "react";
 
 import { DAY_MINUTES, summarizeDay } from "../../lib/matchCalendar";
+import { getDateInTimeZone } from "../../lib/timeZone";
 
-/* Colores por tipo de coincidencia, los mismos que la leyenda de CompareView.
- * Se usan con opacidad para que la intensidad diga cuánta gente coincide sin
- * cambiar el significado del color. */
+/* Colores por tipo de coincidencia. Es la única fuente: de aquí leen la barra
+ * del mes, la leyenda y el detalle del día, así que no pueden desincronizarse
+ * (ya pasó: la tarjeta pintaba la escala en azul y la leyenda en rojo).
+ *
+ * `barra` es el color puro —se usa con opacidad para que la intensidad diga
+ * cuánta gente coincide— y `tono` el texto de la leyenda. */
+export const KIND_STYLES = {
+  // En vuelo: violeta. Compartir un vuelo es raro y bueno.
+  flight: {
+    barra: "bg-violet-500",
+    tono: "text-violet-600 dark:text-violet-300",
+  },
+  // Escala: rojo. Estar de paso en el mismo aeropuerto exige correr.
+  airport: {
+    barra: "bg-red-500",
+    tono: "text-red-600 dark:text-red-400",
+  },
+  // En ciudad: gris azulado. Ni bueno ni malo, y es el que falta por decidir.
+  city: {
+    barra: "bg-slate-500",
+    tono: "text-slate-500 dark:text-slate-400",
+  },
+  // Día libre: verde. Lo que de verdad se busca.
+  dayoff: {
+    barra: "bg-emerald-500",
+    tono: "text-emerald-600 dark:text-emerald-300",
+  },
+  // Rato libre: naranja. Parecido al día libre, pero es un hueco entre vuelos.
+  freetime: {
+    barra: "bg-orange-500",
+    tono: "text-orange-600 dark:text-orange-400",
+  },
+};
+
 const TONOS = {
   freetime: { barra: "bg-orange-500", texto: "text-orange-700 dark:text-orange-300" },
   dayoff: { barra: "bg-emerald-500", texto: "text-emerald-700 dark:text-emerald-300" },
@@ -139,4 +171,105 @@ export function MatchDayCell({
       )}
     </div>
   );
+}
+
+/* La leyenda del mes: solo los tipos que aparecen, con su nombre.
+ *
+ * Vive aquí, junto a los colores, y no en la pantalla de amistades: es el
+ * calendario quien enseña las coincidencias, y la leyenda tiene que poder
+ * seguirle sin que nadie la duplique. */
+export function MatchLegend({ kinds = [] }) {
+  const presentes = new Set(kinds);
+  const items = [
+    ["flight", "En vuelo"],
+    ["airport", "Escala"],
+    ["city", "En ciudad"],
+    ["dayoff", "Día libre"],
+    ["freetime", "Rato libre"],
+  ].filter(([kind]) => presentes.has(kind));
+  if (!items.length) return null;
+  return (
+    <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400">
+      {items.map(([kind, label]) => (
+        <li key={kind} className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className={`h-2.5 w-2.5 rounded-full ${KIND_STYLES[kind].barra}`}
+          />
+          <span className={KIND_STYLES[kind].tono}>{label}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/* Los eventos de varias personas, agrupados por día del mes.
+ *
+ * Vive fuera del componente para poder probarse sin sesión ni amistades, y
+ * porque el día hay que sacarlo **en la zona del calendario**: `getDate()` usa
+ * la del navegador, así que en un equipo en UTC un vuelo de las 00:30 en
+ * Madrid caía en el día anterior.
+ *
+ * Cada evento se lleva el color de su dueño (`calendarColor`), que es lo que
+ * permite enseñar los turnos de un amigo junto a los tuyos sin confundirlos.
+ * Un evento sin hora ni día válidos se queda fuera: colocarlo en el día 1
+ * escondía datos rotos en vez de dejarlos ver.
+ */
+export function buildCalendarEvents(users = [], userIds = [], options = {}) {
+  const { timeZone, colorFor = () => undefined } = options;
+  return users
+    .filter((user) => userIds.includes(user.id))
+    .flatMap((user) =>
+      (user.events || []).map((event) => ({
+        ...event,
+        calendarColor: colorFor(user.id),
+        // De quién es. Sin esto, el turno del amigo y el tuyo se pintan igual
+        // salvo por el color, y el color solo no basta para leer una casilla
+        // llena.
+        ownerName: user.username,
+        ownerIsMe: user.id === "me",
+      })),
+    )
+    .reduce((byDay, event) => {
+      let day = Number(event.day);
+      if (!Number.isFinite(day) || day < 1) {
+        if (!event.startsAt) return byDay;
+        const start = new Date(event.startsAt).getTime();
+        if (!Number.isFinite(start)) return byDay;
+        day = getDateInTimeZone(timeZone, start).day;
+      }
+      (byDay[day] ||= []).push(event);
+      return byDay;
+    }, {});
+}
+
+/* Fecha y hora en la zona del calendario, no en la del navegador.
+ *
+ * Es el fallo de fondo del día 2 de diciembre: el inicio del día es un instante
+ * UTC (23:00 del día anterior en Madrid) y leerlo con la zona del navegador
+ * mezclaba dos escalas en la misma frase.
+ *
+ * Los formateadores se cachean: crear uno cuesta caro y aquí se llaman una vez
+ * por cada tramo de cada día.
+ */
+const formateadores = new Map();
+
+export function formatDateTime(value, timeZone) {
+  if (!value) return "";
+  const fecha = new Date(value);
+  if (Number.isNaN(fecha.getTime())) return "";
+  const clave = timeZone || "local";
+  if (!formateadores.has(clave)) {
+    formateadores.set(
+      clave,
+      new Intl.DateTimeFormat("es-ES", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        ...(timeZone ? { timeZone } : {}),
+      }),
+    );
+  }
+  return formateadores.get(clave).format(fecha);
 }

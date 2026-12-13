@@ -175,12 +175,13 @@ describe("el burger de escritorio esconde PDF y uso horario", () => {
     expect(contenedor.querySelector('[role="status"]')).toBeTruthy();
   });
 
-  it("en la comparación no hay Crear y el selector sigue en el sub-menú", async () => {
-    await montar({ active: "compare" });
+  it("fuera del calendario no hay Crear ni fila de acciones", async () => {
+    // Amigos ya no es una pantalla aparte con su propia fila de acciones: es
+    // un panel encima del calendario. En Resumen o en Ajustes no toca ni una
+    // cosa ni la otra.
+    await montar({ active: "summary" });
     const botones = [...contenedor.querySelectorAll("button")];
     expect(botones.some((b) => b.textContent.includes("Crear"))).toBeFalsy();
-    expect(burger()).toBeTruthy();
-    await abrir();
-    expect(subMenu().querySelector("select#time-zone-mode")).toBeTruthy();
+    expect(burger()).toBeFalsy();
   });
 });

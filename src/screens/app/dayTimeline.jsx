@@ -43,6 +43,8 @@ export function DayTimeline({
   users = [],
   groups = [],
   timeZone,
+  // Sin paleta, cada fila saca su color del tipo: así el detalle nunca se
+  // queda sin pintar por olvidar pasar la prop.
   colorFor = () => ({}),
   onClose,
   onSelectMatch,

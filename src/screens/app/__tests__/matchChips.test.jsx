@@ -1,10 +1,9 @@
 import { JSDOM } from "jsdom";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-// Las galletas de la lista se pintaban con dos booleanos (`flight`, `city`) y
-// todo lo demás caía en el azul de «Escala» con una torre de control: los ocho
-// días libres del mes salían como escalas aunque la leyenda dijera «Día libre».
-// Además la galleta era una fecha suelta sin decir de qué era.
+// El color de cada tipo de coincidencia tiene que ser el mismo en la barra del
+// mes, en la leyenda y en el detalle del día. Antes vivía duplicado y se
+// desincronizaba: la tarjeta pintaba la escala en azul y la leyenda en rojo.
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {
   url: "https://app.test/",
@@ -26,15 +25,17 @@ globalThis.SVGElement = dom.window.SVGElement;
 globalThis.getComputedStyle = dom.window.getComputedStyle;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-// compareView importa scheduleService, que crea el cliente de Supabase al
-// cargarse. Se le dan credenciales de mentira: de Supabase no se usa nada aquí.
+// Las utilidades se mudaron con la pantalla que las usaba: los colores y la
+// leyenda al calendario de coincidencias, el reparto por días al calendario.
 let buildCalendarEvents;
 let formatDateTime;
 let KIND_STYLES;
 beforeAll(async () => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://test.supabase.co");
   vi.stubEnv("VITE_SUPABASE_PUBLISHABLE_KEY", "test-key");
-  ({ buildCalendarEvents, formatDateTime, KIND_STYLES } = await import("../compareView.jsx"));
+  ({ buildCalendarEvents, formatDateTime, KIND_STYLES } = await import(
+    "../matchCalendar.jsx"
+  ));
 });
 
 describe("las horas se leen en la zona del calendario", () => {
@@ -62,11 +63,8 @@ describe("las horas se leen en la zona del calendario", () => {
   });
 });
 
-describe("el color de la tarjeta es el de la leyenda", () => {
-  // La leyenda decía «Escala» en rojo y la tarjeta la pintaba en azul; el rato
-  // libre salía verde en la tarjeta y naranja en la leyenda. El mismo tipo de
-  // coincidencia tenía dos colores según dónde se mirara.
-  it("cada tipo tiene su tarjeta y su galleta del mismo color", () => {
+describe("un color por tipo, y el mismo en todas partes", () => {
+  it("cada tipo tiene su color, en la barra y en la leyenda", () => {
     const esperado = {
       flight: "violet",
       airport: "red",
@@ -75,23 +73,27 @@ describe("el color de la tarjeta es el de la leyenda", () => {
       freetime: "orange",
     };
     Object.entries(esperado).forEach(([kind, color]) => {
-      const estilo = KIND_STYLES[kind];
-      expect(estilo.card).toContain(color);
-      expect(estilo.iconTone).toContain(color);
-      expect(estilo.idle).toContain(color);
+      expect(KIND_STYLES[kind].barra).toContain(color);
+      expect(KIND_STYLES[kind].tono).toContain(color);
     });
   });
 
   it("el rato libre no comparte color con el día libre", () => {
-    // Son cosas distintas y la leyenda las separa: si la tarjeta las pinta
+    // Son cosas distintas y la leyenda las separa: si la barra las pinta
     // igual, la distinción se pierde justo donde se lee.
-    expect(KIND_STYLES.freetime.card).not.toBe(KIND_STYLES.dayoff.card);
-    expect(KIND_STYLES.freetime.iconTone).not.toBe(KIND_STYLES.dayoff.iconTone);
+    expect(KIND_STYLES.freetime.barra).not.toBe(KIND_STYLES.dayoff.barra);
   });
 
   it("la escala no se pinta con el azul de las solicitudes", () => {
-    expect(KIND_STYLES.airport.card).not.toContain("blue");
-    expect(KIND_STYLES.airport.iconTone).not.toContain("blue");
+    expect(KIND_STYLES.airport.barra).not.toContain("blue");
+    expect(KIND_STYLES.airport.tono).not.toContain("blue");
+  });
+
+  it("dos tipos distintos nunca comparten color", () => {
+    // Con ocho tipos y cinco colores, un par repetido haría que la leyenda
+    // mintiera en la casilla.
+    const barras = Object.values(KIND_STYLES).map((estilo) => estilo.barra);
+    expect(new Set(barras).size).toBe(barras.length);
   });
 });
 
