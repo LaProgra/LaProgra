@@ -136,6 +136,7 @@ export function AppNav({
   showTimeZoneNotice = false,
   showMatches = false,
   onToggleMatches,
+  onOpenFriends,
 }) {
   const [compactMenuOpen, setCompactMenuOpen] = useState(false);
   // En escritorio, PDF y uso horario viven en un sub-menu: en la columna
@@ -161,7 +162,7 @@ export function AppNav({
   }, []);
   const avisoVisible =
     (showTimeZoneNotice || timesVisible) &&
-    (active === "calendar" || active === "compare") &&
+    active === "calendar" &&
     Boolean(avisoZona);
   const items = [
     ["calendar", CalendarDays, "Calendario"],
@@ -187,7 +188,10 @@ export function AppNav({
           {items.map(([id, Icon, label]) => (
             <button
               key={id}
-              onClick={() => setActive(id)}
+              // Amigos abre un panel encima del calendario en vez de cambiar de
+              // pantalla: gestionar amistades y mirar el mes son cosas que se
+              // hacen a la vez, y en escritorio hay ancho para las dos.
+              onClick={() => (id === "compare" ? onOpenFriends?.() : setActive(id))}
               className={`flex min-h-11 w-full items-center gap-3 rounded-[13px] px-3 text-sm font-semibold transition ${active === id ? "bg-blue-50 text-[#176BFF] dark:bg-blue-950/50 dark:text-blue-300" : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[.06]"}`}
             >
               <Icon size={19} />
@@ -210,15 +214,13 @@ export function AppNav({
               className="mb-3"
             />
           )}
-          {(active === "calendar" || active === "compare") && (
+          {active === "calendar" && (
             <>
-              {/* La fila de siempre, sin PDF: queda Crear (si toca), Horarios
-                  y el burger del sub-menú, que es el contenedor relative del
-                  panel flotante. */}
-              <div className="relative grid gap-2" style={{ gridTemplateColumns: `repeat(${active === "calendar" ? 3 : 2}, minmax(0, 1fr))` }}>
-                {active === "calendar" && (
-                  <button type="button" onClick={() => runCalendarAction("create")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-[#176BFF] text-[11px] font-semibold text-white"><Plus size={19} />Crear</button>
-                )}
+              {/* La fila de siempre, sin PDF: queda Crear, Horarios y el burger
+                  del sub-menú, que es el contenedor relative del panel
+                  flotante. */}
+              <div className="relative grid grid-cols-3 gap-2">
+                <button type="button" onClick={() => runCalendarAction("create")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-[#176BFF] text-[11px] font-semibold text-white"><Plus size={19} />Crear</button>
                 <button type="button" onClick={() => runCalendarAction("toggle-times")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Clock3 size={19} />Horarios</button>
                 <button
                   type="button"
@@ -313,35 +315,31 @@ export function AppNav({
         <section aria-label="Acciones y uso horario" className="fixed bottom-[calc(72px+env(safe-area-inset-bottom))] right-3 z-[91] w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-[22px] border border-black/[.08] bg-white p-3 shadow-2xl dark:border-white/[.1] dark:bg-[#181B20] lg:hidden">
           {/* En «Amigos» solo hay Horarios y Amigos: dos huecos, no tres. */}
           <div
-            className={`mb-3 grid gap-2 ${active === "compare" ? "grid-cols-2" : "grid-cols-3"}`}
+            className="mb-3 grid grid-cols-3 gap-2"
           >
-            {active !== "compare" && (
-              <button type="button" onClick={() => runCalendarAction("create")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-[#176BFF] text-[11px] font-semibold text-white"><Plus size={19} />Crear</button>
-            )}
+            <button type="button" onClick={() => runCalendarAction("create")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-[#176BFF] text-[11px] font-semibold text-white"><Plus size={19} />Crear</button>
             <button type="button" onClick={() => runCalendarAction("download")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Download size={19} />PDF</button>
-            {(active === "calendar" || active === "compare") && (
+            {active === "calendar" && (
               <button type="button" onClick={() => runCalendarAction("toggle-times")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Clock3 size={19} />Horarios</button>
             )}
             {/* Amistades: en compacto el botón central alterna la lectura del
                 calendario, así que la pantalla de amistades no vivía en ningún
-                sitio. Va aquí, con las demás acciones. */}
+                sitio. Va aquí, con las demás acciones, y abre el mismo panel
+                que en escritorio: al ser de pantalla completa, en móvil se ve
+                igual que una pantalla propia. */}
             <button
               type="button"
               onClick={() => {
                 setCompactMenuOpen(false);
-                setActive("compare");
+                onOpenFriends?.();
               }}
-              className={`flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] text-[11px] font-semibold ${
-                active === "compare"
-                  ? "bg-blue-50 text-[#176BFF] dark:bg-blue-950/50 dark:text-blue-300"
-                  : "bg-slate-50 text-slate-700 dark:bg-white/[.06] dark:text-slate-200"
-              }`}
+              className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"
             >
               <Users size={19} />
               Amigos
             </button>
           </div>
-          {(active === "calendar" || active === "compare") && (
+          {active === "calendar" && (
             <TimeZoneSelector
                 timeZonePreference={timeZonePreference}
                 baseIata={baseIata}

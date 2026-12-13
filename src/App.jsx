@@ -1,10 +1,10 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getAirportCity, getAirportTimeZone } from "./importers";
 import { Login, Onboarding } from "./screens/auth";
 import {
   AppNav,
   CalendarView,
-  CompareView,
+  FriendsPanel,
   SettingsView,
 } from "./screens/appViews";
 
@@ -32,6 +32,11 @@ import {
   deleteAccount as deleteAccountService,
 } from "./lib/scheduleService";
 import { useFriendSchedules, useSharedMatches } from "./lib/useFriendSchedules";
+import {
+  buildColorFor,
+  effectiveFriendIds,
+  visiblePeople,
+} from "./lib/matchPeople";
 import { getDisplayTimeZone } from "./lib/timeZone";
 import { PublicCalendar } from "./screens/publicCalendar";
 import { FreeDaysView } from "./screens/app/freeDaysView";
@@ -71,6 +76,9 @@ export default function App() {
   // coincidencias entre todos. Vive aquí para que el botón de la barra
   // inferior (compacto) y el conmutador de la cabecera muevan lo mismo.
   const [showMatches, setShowMatches] = useState(false);
+  // Amigos se abre encima del calendario, no en lugar de él: en escritorio
+  // gestionar y mirar el mes se hacen a la vez.
+  const [friendsOpen, setFriendsOpen] = useState(false);
   const [matchFriendIds, setMatchFriendIds] = useState([]);
   // Último fallo de la sincronización automática (la del cron, sin nadie
   // mirando). Si existe, la app lo señala en el logo y en Ajustes.
@@ -318,34 +326,35 @@ export default function App() {
   };
   const baseTimeZone = getAirportTimeZone(profile.base);
 
-  /* A quién se compara. Por defecto, todas las amistades: el calendario tiene
-   * que enseñar coincidencias al abrirlo, no después de configurarlo. Lo que
-   * se elija en la pantalla de Amigos manda a partir de ahí.
+  /* Las amistades, para el calendario.
    *
-   * Las programaciones se piden por mes y se guardan: cambiar de pantalla no
-   * vuelve a pedirlas. */
+   * Sin elección se mira a todas: el calendario tiene que enseñar
+   * coincidencias al abrirlo, no después de configurarlo. En cuanto hay dos,
+   * el selector de la cabecera deja elegir a quién. */
   const [friends, setFriends] = useState([]);
+  /* Se vuelve a llamar cuando Amigos cambia algo: aceptar una solicitud o
+   * borrar a alguien tiene que llegar al calendario sin recargar la página. */
+  const [friendsVersion, setFriendsVersion] = useState(0);
+  const refreshFriends = useCallback(() => setFriendsVersion((v) => v + 1), []);
   useEffect(() => {
     let cancelled = false;
     loadFriendships()
       .then((network) => {
-        if (cancelled) return;
-        setFriends(network.friends || []);
-        setMatchFriendIds((actuales) =>
-          actuales.length
-            ? actuales
-            : (network.friends || []).map((friend) => friend.id),
-        );
+        if (!cancelled) setFriends(network.friends || []);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [friendsVersion]);
 
-  const matchFriendIdsEfectivos = matchFriendIds.length
-    ? matchFriendIds
-    : friends.map((friend) => friend.id);
+  /* A quién se mira. La elección vive aquí para que el conmutador de la
+   * cabecera y el selector muevan lo mismo, y para que no se pierda al cambiar
+   * de pestaña. */
+  const matchFriendIdsEfectivos = useMemo(
+    () => effectiveFriendIds(matchFriendIds, friends),
+    [matchFriendIds, friends],
+  );
 
   const {
     scheduleUsers: matchScheduleUsers,
@@ -356,8 +365,6 @@ export default function App() {
     year: schedulePeriod.year,
   });
 
-  const myEvents = useMemo(() => Object.values(schedule || {}).flat(), [schedule]);
-
   // La zona en la que se pinta el calendario. Va antes de las coincidencias
   // porque la del mes depende de ella: declararla después la dejaba en el aire.
   const displayTimeZone = getDisplayTimeZone(
@@ -365,9 +372,30 @@ export default function App() {
     baseTimeZone,
   );
 
+  const myEvents = useMemo(() => Object.values(schedule || {}).flat(), [schedule]);
+
+  /* Las amistades elegidas entran en la rejilla de «Actividades» con sus
+   * turnos, cada una con su color: así se ve por qué ese día coincidís (o no)
+   * sin cambiar de pantalla. */
+  const visibleFriendIds = matchFriendIdsEfectivos;
+  const calendarioAmigos = useMemo(
+    () => visiblePeople([], matchScheduleUsers, visibleFriendIds),
+    [matchScheduleUsers, visibleFriendIds],
+  );
+  const matchColorFor = useMemo(
+    () => buildColorFor([{ id: "me" }, ...friends]),
+    [friends],
+  );
+
+  /* Las coincidencias se calculan **solo con las amistades elegidas**.
+   *
+   * Calcular con todo el grupo y esconder después no equivale: si un café es
+   * de tres y escondes a uno, el café desaparece entero o sigue diciendo que
+   * estaba. «Coincidir con Ana» significa comparar tu agenda con la de Ana, y
+   * eso es exactamente lo que se calcula aquí. */
   const { groups: matchGroups } = useSharedMatches({
     myEvents,
-    scheduleUsers: matchScheduleUsers,
+    scheduleUsers: calendarioAmigos.filter((persona) => persona.id !== "me"),
     month: schedulePeriod.month,
     year: schedulePeriod.year,
     baseIata: profile.base,
@@ -425,6 +453,7 @@ export default function App() {
             syncFailure={syncFailure}
             showMatches={showMatches}
             onToggleMatches={() => setShowMatches((value) => !value)}
+            onOpenFriends={() => setFriendsOpen(true)}
           />
           <main className="lg:pl-[236px]">
             {active === "calendar" && (
@@ -448,16 +477,17 @@ export default function App() {
                 onLogout={logout}
                 onAddManualEvent={addManualEvent}
                 matchGroups={matchGroups}
-                matchUsers={matchScheduleUsers}
-                peopleCount={matchScheduleUsers.length + 1}
+                matchUsers={calendarioAmigos}
+                peopleCount={calendarioAmigos.length}
+                friends={friends}
+                friendIds={visibleFriendIds}
+                onFriendIdsChange={setMatchFriendIds}
+                matchColorFor={matchColorFor}
+                matchesLoading={matchScheduleLoading}
                 showMatches={showMatches}
                 onToggleMatches={() => setShowMatches((value) => !value)}
-                onOpenFriends={() => setActive("compare")}
-                matchesLoading={matchScheduleLoading}
+                onOpenFriends={() => setFriendsOpen(true)}
               />
-            )}{" "}
-            {active === "compare" && (
-              <CompareView userId={session?.user?.id} profile={profile} schedule={schedule} schedulePeriod={schedulePeriod} onPeriodChange={setSchedulePeriod} onBack={() => setActive("calendar")} theme={theme} timeZone={displayTimeZone} />
             )}{" "}
             {active === "freeDays" && (
               <FreeDaysView
@@ -539,6 +569,41 @@ export default function App() {
             onTimeZoneChange={updateDisplayTimeZone}
           />
         </div>
+      )}
+
+      {/* Amigos, encima del calendario: se abre desde la columna y se cierra
+          sin perder el mes que estabas mirando. Gestionar amistades y leer el
+          calendario son cosas que se hacen a la vez, y en escritorio sobra
+          ancho para las dos. */}
+      {friendsOpen && (
+        <>
+          <button
+            type="button"
+            aria-label="Cerrar amigos"
+            onClick={() => setFriendsOpen(false)}
+            className="fixed inset-0 z-40 bg-slate-950/30 backdrop-blur-[1px]"
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Amigos"
+            className="fixed inset-y-0 right-0 z-50 w-full overflow-y-auto bg-[#F5F6F8] shadow-2xl dark:bg-[#090B10] lg:max-w-md"
+          >
+            <FriendsPanel
+              profile={profile}
+              onFriendsChanged={refreshFriends}
+              onBack={() => setFriendsOpen(false)}
+            />
+            <button
+              type="button"
+              onClick={() => setFriendsOpen(false)}
+              className="fixed right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-white text-slate-600 shadow-sm hover:bg-slate-50 dark:bg-white/[.08] dark:text-slate-300"
+              aria-label="Cerrar amigos"
+            >
+              ✕
+            </button>
+          </aside>
+        </>
       )}
     </div>
   );
