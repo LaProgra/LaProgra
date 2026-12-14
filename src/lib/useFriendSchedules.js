@@ -3,12 +3,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { compareFriendSchedules, groupFriendMatches, loadFriendSchedule } from "../lib/scheduleService";
 
 /**
- * Las amistades y sus programaciones, listas para comparar.
+ * Las amistades elegidas y sus programaciones, listas para el calendario.
  *
- * Vive fuera de las pantallas porque ahora las necesitan dos: `CompareView`
- * (gestionar amistades y ver el detalle) y el calendario (pintar el modo
- * coincidencias). Con la lógica duplicada, una pantalla podía enseñar una cosa
- * y la otra otra distinta del mismo mes.
+ * Vive fuera de la vista para mantener en un solo lugar la carga de agendas y
+ * la construcción de coincidencias, evitando repetir reglas entre pantallas.
  *
  * No pide nada hasta que hay amistades, y no repite la petición al cambiar de
  * pestaña: mientras sea el mismo mes, la respuesta sigue valiendo.
@@ -59,9 +57,8 @@ export function useFriendSchedules({ friendIds = [], month, year }) {
 /**
  * Las coincidencias del mes, agrupadas.
  *
- * Es el mismo cálculo que usa `CompareView`: mismas reglas de negocio
- * (mismo sitio, firma, umbrales), así que el calendario no puede enseñar
- * coincidencias distintas de las de la lista.
+ * Aplica las mismas reglas de negocio (mismo sitio, firma, umbrales) cada vez
+ * que el calendario construye coincidencias para las amistades elegidas.
  */
 export function useSharedMatches({
   myEvents = [],

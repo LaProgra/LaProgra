@@ -3,9 +3,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 // Las actividades de una amistad, dentro de la vista de Actividades.
 //
-// El mes tiene que enseñar los turnos del amigo junto a los tuyos, cada uno
-// con su color y con una marca de quién es: sin eso, su vuelo y el tuyo se
-// leen igual y la comparación no sirve.
+// Los turnos se mezclan con los propios y se distinguen por el color. No se
+// anteponen iniciales al título: en una casilla estrecha, cada carácter cuenta.
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {
   url: "https://app.test/",
@@ -70,21 +69,12 @@ const slab = (event) =>
   );
 
 describe("el turno del amigo en la rejilla", () => {
-  it("sabe de quién es", () => {
-    const deAna = eventosDelDia()["2"].find((event) => event.id === "a1");
-    expect(deAna.ownerName).toBe("ana");
-    expect(deAna.ownerIsMe).toBe(false);
-  });
+  it("mantiene el nombre de la actividad sin anteponer las iniciales", () => {
+    const deAna = slab(eventosDelDia()["2"].find((event) => event.id === "a1"));
 
-  it("los tuyos no llevan marca, los suyos sí", () => {
-    // Eres tú por defecto: marcarte a ti mismo en cada casilla sería ruido.
-    const delDia = eventosDelDia()["2"];
-    const deAna = slab(delDia.find((event) => event.id === "a1"));
-    const mio = slab(delDia.find((event) => event.id === "m1"));
-
-    expect(deAna).toContain("Actividad de @ana");
-    expect(deAna).toContain(">an<");
-    expect(mio).not.toContain("Actividad de @");
+    expect(deAna).toContain("MAD-BCN");
+    expect(deAna).not.toContain("Actividad de @");
+    expect(deAna).not.toContain(">an<");
   });
 
   it("cada turno lleva el color de su dueño", () => {

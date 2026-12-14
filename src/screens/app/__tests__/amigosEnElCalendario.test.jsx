@@ -105,6 +105,38 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
   });
 });
 
+describe("los descansos de amistades siguen la preferencia de quien mira", () => {
+  const renderDescanso = (showRestDayEvents) =>
+    calendario({
+      friends: [amistades[0]],
+      friendIds: ["f1"],
+      matchUsers: [
+        {
+          ...amistades[0],
+          events: [
+            {
+              id: "descanso-ana",
+              day: 10,
+              month: 12,
+              year: 2026,
+              label: "DESCANSO-ANA",
+              type: "rest",
+            },
+          ],
+        },
+      ],
+      showRestDayEvents,
+    });
+
+  it("oculta los descansos de amistades si la preferencia está apagada", () => {
+    expect(renderDescanso(false)).not.toContain("DESCANSO-ANA");
+  });
+
+  it("muestra los descansos de amistades si la preferencia está encendida", () => {
+    expect(renderDescanso(true)).toContain("DESCANSO-ANA");
+  });
+});
+
 describe("el selector dice a quién estás mirando", () => {
   const plegado = (selectedIds) =>
     renderToStaticMarkup(

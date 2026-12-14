@@ -73,12 +73,20 @@ export default function App() {
   const [showRestDayEvents, setShowRestDayEvents] = useState(false);
   const [active, setActive] = useState("calendar");
   // El calendario tiene dos lecturas: las actividades de cada uno y las
-  // coincidencias entre todos. Vive aquí para que el botón de la barra
-  // inferior (compacto) y el conmutador de la cabecera muevan lo mismo.
+  // coincidencias. El estado vive aquí para conservar la lectura elegida al
+  // abrir otra pantalla y volver al mes.
   const [showMatches, setShowMatches] = useState(false);
-  // Amigos se abre encima del calendario, no en lugar de él: en escritorio
-  // gestionar y mirar el mes se hacen a la vez.
+  // Amigos se abre como modal sobre la vista que estabas usando, sin cambiar
+  // de pantalla ni perder el mes.
   const [friendsOpen, setFriendsOpen] = useState(false);
+  useEffect(() => {
+    if (!friendsOpen || typeof document === "undefined") return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [friendsOpen]);
   const [matchFriendIds, setMatchFriendIds] = useState([]);
   // Último fallo de la sincronización automática (la del cron, sin nadie
   // mirando). Si existe, la app lo señala en el logo y en Ajustes.
@@ -451,8 +459,6 @@ export default function App() {
             onTimeZoneChange={updateDisplayTimeZone}
             onLogout={logout}
             syncFailure={syncFailure}
-            showMatches={showMatches}
-            onToggleMatches={() => setShowMatches((value) => !value)}
             onOpenFriends={() => setFriendsOpen(true)}
           />
           <main className="lg:pl-[236px]">
@@ -567,43 +573,35 @@ export default function App() {
             baseTimeZone={baseTimeZone}
             displayTimeZone={displayTimeZone}
             onTimeZoneChange={updateDisplayTimeZone}
+            onLogout={logout}
+            onOpenFriends={() => setFriendsOpen(true)}
           />
         </div>
       )}
 
-      {/* Amigos, encima del calendario: se abre desde la columna y se cierra
-          sin perder el mes que estabas mirando. Gestionar amistades y leer el
-          calendario son cosas que se hacen a la vez, y en escritorio sobra
-          ancho para las dos. */}
+      {/* Amigos se abre como un diálogo modal centrado en escritorio y a
+          pantalla completa en compacto. El calendario sigue debajo, sin que
+          el panel tenga que convertirse en una columna lateral. */}
       {friendsOpen && (
-        <>
-          <button
-            type="button"
-            aria-label="Cerrar amigos"
-            onClick={() => setFriendsOpen(false)}
-            className="fixed inset-0 z-40 bg-slate-950/30 backdrop-blur-[1px]"
-          />
-          <aside
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/40 backdrop-blur-[2px] sm:items-center sm:p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setFriendsOpen(false);
+          }}
+        >
+          <section
             role="dialog"
             aria-modal="true"
             aria-label="Amigos"
-            className="fixed inset-y-0 right-0 z-50 w-full overflow-y-auto bg-[#F5F6F8] shadow-2xl dark:bg-[#090B10] lg:max-w-md"
+            onMouseDown={(event) => event.stopPropagation()}
+            className="relative z-10 h-full max-h-[100dvh] w-full max-w-3xl overflow-y-auto bg-[#F5F6F8] shadow-2xl dark:bg-[#090B10] sm:h-[min(90dvh,900px)] sm:rounded-[24px]"
           >
             <FriendsPanel
-              profile={profile}
               onFriendsChanged={refreshFriends}
               onBack={() => setFriendsOpen(false)}
             />
-            <button
-              type="button"
-              onClick={() => setFriendsOpen(false)}
-              className="fixed right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-white text-slate-600 shadow-sm hover:bg-slate-50 dark:bg-white/[.08] dark:text-slate-300"
-              aria-label="Cerrar amigos"
-            >
-              ✕
-            </button>
-          </aside>
-        </>
+          </section>
+        </div>
       )}
     </div>
   );
