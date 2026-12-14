@@ -143,17 +143,6 @@ export function Slab({
       className={`slab flex w-full flex-col justify-center overflow-hidden rounded-[8px] border px-0.5 py-1 text-center transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${showsTime ? "min-h-[36px]" : "min-h-[22px]"} ${slabStyle}`}
     >
       <div className="slab__label whitespace-nowrap font-extrabold leading-tight tracking-wide">
-        {/* La marca de quién es: una inicial diminuta delante. Los tuyos no la
-            llevan —eres tú por defecto— y los de un amigo sí, para no
-            confundir su vuelo con el tuyo en la misma casilla. */}
-        {event.ownerName && !event.ownerIsMe && (
-          <span
-            className="mr-0.5 inline-block rounded-sm bg-white/70 px-0.5 text-[8px] font-bold uppercase leading-none text-slate-700 dark:bg-black/30 dark:text-slate-200"
-            title={`Actividad de @${event.ownerName}`}
-          >
-            {event.ownerName.slice(0, 2)}
-          </span>
-        )}
         {event.situated ? `[${event.label}]` : event.label}
       </div>
       {showsTime && (
@@ -413,8 +402,14 @@ export function CalendarView({
     { timeZone, colorFor: matchColorFor },
   );
   Object.entries(eventosDeAmigos).forEach(([dia, dayEvents]) => {
+    // La preferencia «¿Mostrar días libres?» pertenece a quien está mirando
+    // este calendario y aplica igual a su agenda y a la de sus amistades.
+    const actividadesVisibles = dayEvents.filter(
+      (event) => showRestDayEvents || event.type !== "rest",
+    );
+    if (!actividadesVisibles.length) return;
     const clave = `${schedulePeriod.year}-${schedulePeriod.month}-${dia}`;
-    (eventsByVisibleDay[clave] ||= []).push(...dayEvents);
+    (eventsByVisibleDay[clave] ||= []).push(...actividadesVisibles);
   });
   // Ordenar otra vez: los turnos del amigo acaban de entrar y tienen hora.
   Object.values(eventsByVisibleDay).forEach((dayEvents) => {

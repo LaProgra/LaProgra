@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { BarChart3, CalendarDays, CircleAlert, LogOut, Settings } from "lucide-react";
+import { BarChart3, CalendarDays, CircleAlert, LogOut, Settings, Users } from "lucide-react";
 
 // Punto rojo de aviso. Se usa encima del logo y junto a "Ajustes".
 export function AlertDot({ className = "" }) {
@@ -12,7 +12,7 @@ export function LaPrograMark({ compact = false, alert = false }) {
 }
 
 
-export function ProfileMenuMark({ compact = false, alert = false, onOpenSummary, onOpenSettings, onLogout }) {
+export function ProfileMenuMark({ compact = false, alert = false, onOpenSummary, onOpenFriends, onOpenSettings, onLogout }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const triggerRef = useRef(null);
@@ -20,6 +20,7 @@ export function ProfileMenuMark({ compact = false, alert = false, onOpenSummary,
   const menuItems = compact
     ? [
         { id: "summary", label: "Resumen", icon: BarChart3, onClick: onOpenSummary },
+        { id: "friends", label: "Amigos", icon: Users, onClick: onOpenFriends },
         { id: "settings", label: "Ajustes", icon: Settings, onClick: onOpenSettings },
         { id: "logout", label: "Cerrar sesión", icon: LogOut, onClick: onLogout, danger: true },
       ]

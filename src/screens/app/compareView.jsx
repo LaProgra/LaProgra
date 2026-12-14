@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowLeft,
   Check,
@@ -6,6 +7,7 @@ import {
   LoaderCircle,
   MoreHorizontal,
   Plus,
+  Search,
   Trash2,
   UserPlus,
   Users,
@@ -123,9 +125,11 @@ function AddFriendModal({ open, onClose, onChanged }) {
     }
   };
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
-      className="cmp-fade fixed inset-0 z-50 flex items-end justify-center bg-slate-950/40 sm:items-center sm:p-5"
+      className="cmp-fade fixed inset-0 z-[100] flex items-end justify-center bg-slate-950/40 sm:items-center sm:p-5"
       onClick={onClose}
     >
       <div
@@ -219,18 +223,14 @@ function AddFriendModal({ open, onClose, onChanged }) {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
 /* ───────────── Pantalla principal ───────────── */
 
-function FriendsScreen({
-  onBack,
-  profile,
-  onFriendsChanged,
-  showBack = true,
-}) {
+function FriendsScreen({ onBack, onFriendsChanged, showBack = true }) {
   const [friends, setFriends] = useState([]);
   const [receivedRequests, setReceivedRequests] = useState([]);
   const [sentRequests, setSentRequests] = useState([]);
@@ -320,14 +320,28 @@ function FriendsScreen({
 
   if (loading) {
     return (
-      <div className="mx-auto flex min-h-[60vh] max-w-3xl items-center justify-center">
+      <div className="relative mx-auto flex min-h-[60vh] max-w-3xl items-center justify-center">
+        {!showBack && onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Cerrar panel de amigos"
+            className={`absolute right-5 top-5 grid h-10 w-10 place-items-center rounded-full bg-white text-slate-600 shadow-sm hover:bg-slate-50 dark:bg-white/[.08] dark:text-slate-300 dark:hover:bg-white/[.12] ${focusRing}`}
+          >
+            <X size={19} />
+          </button>
+        )}
         <LoaderCircle className="animate-spin text-blue-600" />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-5 pb-24 pt-8 lg:px-8 lg:pb-8">
+    <div
+      className={`mx-auto max-w-3xl px-5 pt-8 lg:px-8 ${
+        showBack ? "pb-24 lg:pb-8" : "pb-8"
+      }`}
+    >
       <style>{`
         @keyframes cmp-fade { from { opacity: 0 } to { opacity: 1 } }
         @keyframes cmp-pop { from { opacity: 0; transform: translateY(12px) scale(.98) } to { opacity: 1; transform: none } }
@@ -350,10 +364,22 @@ function FriendsScreen({
       <header>
         <div className="flex items-center justify-between gap-4">
           <h1 className="text-3xl font-semibold tracking-[-0.04em]">Amigos</h1>
-          <Button onClick={() => setAddOpen(true)} aria-label="Añadir amistad">
-            <Plus size={17} />
-            <span className="hidden sm:inline">Añadir amistad</span>
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button onClick={() => setAddOpen(true)} ariaLabel="Añadir amistad">
+              <Plus size={17} />
+              <span className="hidden sm:inline">Añadir amistad</span>
+            </Button>
+            {!showBack && onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Cerrar panel de amigos"
+                className={`grid h-10 w-10 place-items-center rounded-full bg-white text-slate-600 shadow-sm hover:bg-slate-50 dark:bg-white/[.08] dark:text-slate-300 dark:hover:bg-white/[.12] ${focusRing}`}
+              >
+                <X size={19} />
+              </button>
+            )}
+          </div>
         </div>
         <p className="mt-2 text-slate-500 dark:text-slate-400">
           Añade a tus compañeros y acepta sus solicitudes. Quién sale en el

@@ -210,10 +210,10 @@ export function MatchLegend({ kinds = [] }) {
  * la del navegador, así que en un equipo en UTC un vuelo de las 00:30 en
  * Madrid caía en el día anterior.
  *
- * Cada evento se lleva el color de su dueño (`calendarColor`), que es lo que
- * permite enseñar los turnos de un amigo junto a los tuyos sin confundirlos.
- * Un evento sin hora ni día válidos se queda fuera: colocarlo en el día 1
- * escondía datos rotos en vez de dejarlos ver.
+ * Cada evento se lleva el color de su dueño (`calendarColor`), que permite
+ * distinguir los turnos mezclados en la rejilla sin añadir texto al nombre de
+ * la actividad. Un evento sin hora ni día válidos se queda fuera: colocarlo en
+ * el día 1 escondía datos rotos en vez de dejarlos ver.
  */
 export function buildCalendarEvents(users = [], userIds = [], options = {}) {
   const { timeZone, colorFor = () => undefined } = options;
@@ -223,11 +223,6 @@ export function buildCalendarEvents(users = [], userIds = [], options = {}) {
       (user.events || []).map((event) => ({
         ...event,
         calendarColor: colorFor(user.id),
-        // De quién es. Sin esto, el turno del amigo y el tuyo se pintan igual
-        // salvo por el color, y el color solo no basta para leer una casilla
-        // llena.
-        ownerName: user.username,
-        ownerIsMe: user.id === "me",
       })),
     )
     .reduce((byDay, event) => {

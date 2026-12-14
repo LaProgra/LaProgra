@@ -134,8 +134,6 @@ export function AppNav({
   onLogout,
   syncFailure = null,
   showTimeZoneNotice = false,
-  showMatches = false,
-  onToggleMatches,
   onOpenFriends,
 }) {
   const [compactMenuOpen, setCompactMenuOpen] = useState(false);
@@ -188,9 +186,8 @@ export function AppNav({
           {items.map(([id, Icon, label]) => (
             <button
               key={id}
-              // Amigos abre un panel encima del calendario en vez de cambiar de
-              // pantalla: gestionar amistades y mirar el mes son cosas que se
-              // hacen a la vez, y en escritorio hay ancho para las dos.
+              // Amigos se abre como modal sobre el calendario, sin cambiar de
+              // pantalla ni perder el mes que estabas mirando.
               onClick={() => (id === "compare" ? onOpenFriends?.() : setActive(id))}
               className={`flex min-h-11 w-full items-center gap-3 rounded-[13px] px-3 text-sm font-semibold transition ${active === id ? "bg-blue-50 text-[#176BFF] dark:bg-blue-950/50 dark:text-blue-300" : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[.06]"}`}
             >
@@ -291,53 +288,32 @@ export function AppNav({
         </div>
       )}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-black/[.08] bg-white/90 px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl dark:border-white/[.08] dark:bg-[#101216]/90 lg:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-3 items-center">
-          <div className="justify-self-start"><ProfileMenuMark compact alert={hasSyncFailure} onOpenSummary={() => setActive("summary")} onOpenSettings={() => setActive("settings")} onLogout={onLogout} /></div>
-          {/* El botón central ya no navega: alterna la lectura del calendario
-              entre actividades y coincidencias. Amistades queda en el menú. */}
-          <button
-            type="button"
-            onClick={() => {
-              if (active !== "calendar") setActive("calendar");
-              onToggleMatches?.();
-            }}
-            aria-pressed={showMatches}
-            className={`flex min-h-13 min-w-20 flex-col items-center justify-center gap-1 justify-self-center rounded-xl text-[10px] font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${showMatches ? "text-[#176BFF]" : "text-slate-500 dark:text-slate-400"}`}
-          >
-            <Users size={21} strokeWidth={showMatches ? 2.5 : 2} />
-            {showMatches ? "Actividades" : "Coincidencias"}
-          </button>
+        <div className="mx-auto grid max-w-md grid-cols-2 items-center">
+          <div className="justify-self-start">
+            <ProfileMenuMark
+              compact
+              alert={hasSyncFailure}
+              onOpenSummary={() => setActive("summary")}
+              onOpenSettings={() => setActive("settings")}
+              onOpenFriends={() => {
+                setCompactMenuOpen(false);
+                onOpenFriends?.();
+              }}
+              onLogout={onLogout}
+            />
+          </div>
           <button type="button" onClick={() => setCompactMenuOpen((value) => !value)} aria-label="Acciones del calendario" aria-expanded={compactMenuOpen} className="grid h-11 w-11 place-items-center justify-self-end rounded-[14px] text-slate-600 transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-slate-300 dark:hover:bg-white/[.07]">{compactMenuOpen ? <X size={22} /> : <Menu size={23} />}</button>
         </div>
       </nav>
       {compactMenuOpen && <>
         <button type="button" aria-label="Cerrar acciones" onClick={() => setCompactMenuOpen(false)} className="fixed inset-0 z-[90] bg-black/25 backdrop-blur-[1px] lg:hidden" />
         <section aria-label="Acciones y uso horario" className="fixed bottom-[calc(72px+env(safe-area-inset-bottom))] right-3 z-[91] w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-[22px] border border-black/[.08] bg-white p-3 shadow-2xl dark:border-white/[.1] dark:bg-[#181B20] lg:hidden">
-          {/* En «Amigos» solo hay Horarios y Amigos: dos huecos, no tres. */}
-          <div
-            className="mb-3 grid grid-cols-3 gap-2"
-          >
+          <div className="mb-3 grid grid-cols-3 gap-2">
             <button type="button" onClick={() => runCalendarAction("create")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-[#176BFF] text-[11px] font-semibold text-white"><Plus size={19} />Crear</button>
             <button type="button" onClick={() => runCalendarAction("download")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Download size={19} />PDF</button>
             {active === "calendar" && (
               <button type="button" onClick={() => runCalendarAction("toggle-times")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Clock3 size={19} />Horarios</button>
             )}
-            {/* Amistades: en compacto el botón central alterna la lectura del
-                calendario, así que la pantalla de amistades no vivía en ningún
-                sitio. Va aquí, con las demás acciones, y abre el mismo panel
-                que en escritorio: al ser de pantalla completa, en móvil se ve
-                igual que una pantalla propia. */}
-            <button
-              type="button"
-              onClick={() => {
-                setCompactMenuOpen(false);
-                onOpenFriends?.();
-              }}
-              className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"
-            >
-              <Users size={19} />
-              Amigos
-            </button>
           </div>
           {active === "calendar" && (
             <TimeZoneSelector

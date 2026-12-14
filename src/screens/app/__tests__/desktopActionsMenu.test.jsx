@@ -177,11 +177,58 @@ describe("el burger de escritorio esconde PDF y uso horario", () => {
 
   it("fuera del calendario no hay Crear ni fila de acciones", async () => {
     // Amigos ya no es una pantalla aparte con su propia fila de acciones: es
-    // un panel encima del calendario. En Resumen o en Ajustes no toca ni una
-    // cosa ni la otra.
+    // un panel modal. En Resumen o en Ajustes no toca ni una cosa ni la otra.
     await montar({ active: "summary" });
     const botones = [...contenedor.querySelectorAll("button")];
     expect(botones.some((b) => b.textContent.includes("Crear"))).toBeFalsy();
     expect(burger()).toBeFalsy();
+  });
+
+  it("en compacto, Amigos vive en el menú de usuario y no en la barra", async () => {
+    const onOpenFriends = vi.fn();
+    await montar({ desktop: false, onOpenFriends });
+
+    const nav = contenedor.querySelector("nav");
+    expect(nav.textContent).not.toContain("Coincidencias");
+    expect(nav.textContent).not.toContain("Amigos");
+
+    await act(async () => {
+      contenedor
+        .querySelector('[aria-label="Abrir menú de usuario"]')
+        .dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    const menu = document.body.querySelector('[role="menu"][aria-label="Menú de usuario"]');
+    const amigos = [...menu.querySelectorAll('[role="menuitem"]')].find((item) =>
+      item.textContent.includes("Amigos"),
+    );
+    expect(amigos).toBeTruthy();
+    expect(menu.textContent).toContain("Resumen");
+    expect(menu.textContent).toContain("Ajustes");
+    expect(menu.textContent).toContain("Cerrar sesión");
+
+    await act(async () => {
+      amigos.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    expect(onOpenFriends).toHaveBeenCalledTimes(1);
+  });
+
+  it("el elemento Cerrar sesión del menú compacto ejecuta el callback", async () => {
+    const onLogout = vi.fn();
+    await montar({ desktop: false, onLogout });
+
+    await act(async () => {
+      contenedor
+        .querySelector('[aria-label="Abrir menú de usuario"]')
+        .dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    const cerrar = [...document.body.querySelectorAll('[role="menuitem"]')].find((item) =>
+      item.textContent.includes("Cerrar sesión"),
+    );
+    expect(cerrar).toBeTruthy();
+
+    await act(async () => {
+      cerrar.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    expect(onLogout).toHaveBeenCalledTimes(1);
   });
 });
