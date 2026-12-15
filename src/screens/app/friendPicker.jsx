@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, ChevronDown, Users } from "lucide-react";
+import { Check, ChevronDown, Eye } from "lucide-react";
 
 import { buildColorFor } from "../../lib/matchPeople";
 
@@ -13,7 +13,12 @@ const etiquetaDe = (elegidos, friends) => {
   return `${elegidos.length} amistades`;
 };
 
-export function FriendPicker({ friends = [], selectedIds = [], onChange }) {
+export function FriendPicker({
+  friends = [],
+  selectedIds = [],
+  onChange,
+  className = "",
+}) {
   const [abierto, setAbierto] = useState(false);
 
   // El color sale de la lista completa, no de lo elegido: así un nombre no
@@ -41,14 +46,14 @@ export function FriendPicker({ friends = [], selectedIds = [], onChange }) {
   };
 
   return (
-    <div className="mt-3">
+    <div className={`min-w-0 ${className}`}>
       <button
         type="button"
         onClick={() => setAbierto((valor) => !valor)}
         aria-expanded={abierto}
         className="flex w-full items-center gap-2 rounded-xl border border-black/[.07] bg-white px-3 py-2 text-left text-xs font-semibold transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/[.08] dark:bg-white/[.04] dark:hover:bg-white/[.07]"
       >
-        <Users size={15} className="shrink-0 text-slate-400" aria-hidden="true" />
+        <Eye size={15} className="shrink-0 text-slate-400" aria-hidden="true" />
         <span className="shrink-0 text-slate-500 dark:text-slate-400">
           Viendo
         </span>
