@@ -87,8 +87,8 @@ export default function App() {
       document.body.style.overflow = previousOverflow;
     };
   }, [friendsOpen]);
-  // `null` = todas las amistades (estado inicial); `[]` = ninguna.
-  const [matchFriendIds, setMatchFriendIds] = useState(null);
+  // `[]` = selección inicial: solo las actividades propias.
+  const [matchFriendIds, setMatchFriendIds] = useState([]);
   // Último fallo de la sincronización automática (la del cron, sin nadie
   // mirando). Si existe, la app lo señala en el logo y en Ajustes.
   const [syncFailure, setSyncFailure] = useState(null);

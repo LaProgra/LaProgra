@@ -79,9 +79,9 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
   it("con una amistad aparece el conmutador", () => {
     const html = calendario({ friends: [amistades[0]], friendIds: ["f1"] });
     expect(html).toContain("Coincidencias");
-    expect(html).toContain("Viendo");
+    expect(html).toContain("Ver");
     expect(html).toContain("lucide-eye");
-    expect(html.indexOf("Viendo")).toBeLessThan(html.indexOf("Actividades"));
+    expect(html.indexOf("Ver")).toBeLessThan(html.indexOf("Actividades"));
     expect(html).toContain("col-span-2 row-start-2");
     expect(html).toContain("lg:order-2");
     expect(html).toContain("lg:order-3");
@@ -95,7 +95,7 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
         onChange: () => {},
       }),
     );
-    expect(html).toContain("Viendo");
+    expect(html).toContain("Ver");
     expect(html).toContain("Todos mis amigos");
     expect(html).toContain('aria-expanded="false"');
   });
@@ -130,6 +130,9 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
     await React.act(async () => {
       container.querySelector('button[aria-expanded="false"]').click();
     });
+    const dropdown = container.querySelector(".absolute");
+    expect(dropdown).not.toBeNull();
+    expect(dropdown.className).toContain("z-50");
     const todos = container.querySelector('button[aria-pressed="true"]');
     await React.act(async () => todos.click());
 
@@ -147,7 +150,7 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
       }),
     );
     expect(html).toContain("Todos mis amigos");
-    expect(html).toContain("Viendo");
+    expect(html).toContain("Ver");
   });
 });
 

@@ -46,7 +46,7 @@ export function FriendPicker({
   };
 
   return (
-    <div className={`min-w-0 ${className}`}>
+    <div className={`relative min-w-0 ${className}`}>
       <button
         type="button"
         onClick={() => setAbierto((valor) => !valor)}
@@ -55,7 +55,7 @@ export function FriendPicker({
       >
         <Eye size={15} className="shrink-0 text-slate-400" aria-hidden="true" />
         <span className="shrink-0 text-slate-500 dark:text-slate-400">
-          Viendo
+          Ver
         </span>
         <span className="min-w-0 flex-1 truncate">
           {etiquetaDe(
@@ -71,7 +71,7 @@ export function FriendPicker({
       </button>
 
       {abierto && (
-        <div className="mt-1.5 rounded-xl border border-black/[.07] bg-white p-1.5 dark:border-white/[.08] dark:bg-white/[.04]">
+        <div className="absolute left-0 top-full z-50 mt-1.5 max-h-72 w-full overflow-y-auto rounded-xl border border-black/[.07] bg-white p-1.5 shadow-lg dark:border-white/[.08] dark:bg-[#14171A]">
           <button
             type="button"
             onClick={alternarTodos}
