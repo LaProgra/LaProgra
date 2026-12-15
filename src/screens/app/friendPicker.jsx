@@ -3,19 +3,12 @@ import { Check, ChevronDown, Users } from "lucide-react";
 
 import { buildColorFor } from "../../lib/matchPeople";
 
-/* Quién sale en el calendario.
- *
- * Con una sola amistad no aparece: no hay nada que elegir y sí ruido. A
- * partir de dos se pliega en una fila fina que dice a quién estás mirando y
- * se despliega al tocarla. Así el mes no pierde altura en móvil, que es donde
- * cada fila se paga cara.
- */
+/* Quién sale en el calendario. Se ofrece también cuando solo hay una amistad:
+ * permite excluirla y consultar únicamente las actividades propias. */
 
-/* Qué dice la fila plegada. Sin elección se mira a todo el mundo, y eso no es
- * lo mismo que «una amistad»: se distingue por la lista vacía, no por contar
- * cuántos hay, que era lo que fallaba al añadir la primera amistad. */
-const etiquetaDe = (elegidos) => {
-  if (!elegidos.length) return "Todos tus amigos";
+const etiquetaDe = (elegidos, friends) => {
+  if (elegidos.length === 0) return "Solo tú";
+  if (elegidos.length === friends.length) return "Todos mis amigos";
   if (elegidos.length === 1) return `@${elegidos[0].username}`;
   return `${elegidos.length} amistades`;
 };
@@ -30,23 +23,21 @@ export function FriendPicker({ friends = [], selectedIds = [], onChange }) {
     [friends],
   );
 
-  if (friends.length < 2) return null;
+  if (friends.length === 0) return null;
 
-  // La selección puede traer ids de amistades que ya no están: se descartan
-  // aquí, pero `elegidos` sigue siendo la elección (vacía = todos).
   const elegidos = selectedIds.filter((id) =>
     friends.some((friend) => friend.id === id),
   );
-  const todos = elegidos.length === 0 || elegidos.length === friends.length;
+  const todos = elegidos.length === friends.length;
 
   const alternar = (id) => {
-    // Desde «todos» (que es el estado sin elegir), destildar uno significa
-    // «todos menos ese»; no vaciar la lista.
-    const base = elegidos.length ? elegidos : friends.map((f) => f.id);
-    const siguiente = base.includes(id)
-      ? base.filter((item) => item !== id)
-      : [...base, id];
-    onChange(siguiente.length === friends.length ? [] : siguiente);
+    const siguiente = elegidos.includes(id)
+      ? elegidos.filter((item) => item !== id)
+      : [...elegidos, id];
+    onChange(siguiente);
+  };
+  const alternarTodos = () => {
+    onChange(todos ? [] : friends.map((friend) => friend.id));
   };
 
   return (
@@ -61,37 +52,10 @@ export function FriendPicker({ friends = [], selectedIds = [], onChange }) {
         <span className="shrink-0 text-slate-500 dark:text-slate-400">
           Viendo
         </span>
-        <span className="flex min-w-0 flex-1 items-center gap-1.5">
-          {todos ? (
-            <span className="truncate">
-              {etiquetaDe(
-                todos
-                  ? []
-                  : elegidos.map((id) => friends.find((f) => f.id === id)),
-              )}
-            </span>
-          ) : (
-            elegidos.slice(0, 3).map((id) => {
-              const amigo = friends.find((item) => item.id === id);
-              if (!amigo) return null;
-              return (
-                <span
-                  key={id}
-                  className="inline-flex min-w-0 items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 dark:bg-white/[.08]"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${colorFor(id).dot}`}
-                  />
-                  <span className="truncate">@{amigo.username}</span>
-                </span>
-              );
-            })
-          )}
-          {!todos && elegidos.length > 3 && (
-            <span className="shrink-0 text-slate-500">
-              +{elegidos.length - 3}
-            </span>
+        <span className="min-w-0 flex-1 truncate">
+          {etiquetaDe(
+            elegidos.map((id) => friends.find((friend) => friend.id === id)),
+            friends,
           )}
         </span>
         <ChevronDown
@@ -105,7 +69,7 @@ export function FriendPicker({ friends = [], selectedIds = [], onChange }) {
         <div className="mt-1.5 rounded-xl border border-black/[.07] bg-white p-1.5 dark:border-white/[.08] dark:bg-white/[.04]">
           <button
             type="button"
-            onClick={() => onChange([])}
+            onClick={alternarTodos}
             aria-pressed={todos}
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-white/[.06]"
           >
@@ -123,7 +87,7 @@ export function FriendPicker({ friends = [], selectedIds = [], onChange }) {
           </button>
           <div className="my-1 h-px bg-black/[.06] dark:bg-white/[.08]" />
           {friends.map((friend) => {
-            const activo = elegidos.length ? elegidos.includes(friend.id) : true;
+            const activo = elegidos.includes(friend.id);
             return (
               <button
                 key={friend.id}

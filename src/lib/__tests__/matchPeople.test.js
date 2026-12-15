@@ -14,14 +14,13 @@ const amigos = [
 ];
 
 describe("a quién se mira", () => {
-  it("sin elegir a nadie se mira a todos", () => {
-    // Es el estado de partida: el calendario tiene que enseñar coincidencias
-    // al abrirlo, no después de configurarlo.
-    expect(effectiveFriendIds([], amigos)).toEqual(["f1", "f2", "f3"]);
+  it("sin elección explícita se mira a todos", () => {
+    // `null` es el estado de partida y se distingue de una selección vacía.
+    expect(effectiveFriendIds(null, amigos)).toEqual(["f1", "f2", "f3"]);
   });
 
-  it("una elección vacía no deja el calendario en blanco", () => {
-    expect(effectiveFriendIds(null, amigos)).toEqual(["f1", "f2", "f3"]);
+  it("una selección vacía muestra solo las actividades propias", () => {
+    expect(effectiveFriendIds([], amigos)).toEqual([]);
     expect(effectiveFriendIds([], [])).toEqual([]);
   });
 
@@ -29,10 +28,9 @@ describe("a quién se mira", () => {
     expect(effectiveFriendIds(["f2"], amigos)).toEqual(["f2"]);
   });
 
-  it("un amigo que ya no existe no vacía el calendario", () => {
-    // Se borró la amistad en otra pestaña y el id seguía guardado.
-    expect(effectiveFriendIds(["f9"], amigos)).toEqual(["f1", "f2", "f3"]);
-    // Pero el que sí existe se respeta aunque haya uno perdido.
+  it("descarta amistades que ya no existen y conserva las restantes", () => {
+    // Se borró una amistad en otra pestaña y su id seguía guardado.
+    expect(effectiveFriendIds(["f9"], amigos)).toEqual([]);
     expect(effectiveFriendIds(["f9", "f3"], amigos)).toEqual(["f3"]);
   });
 });

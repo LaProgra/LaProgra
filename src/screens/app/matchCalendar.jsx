@@ -86,8 +86,8 @@ export function DayMatchBar({ segments = [], onSelect, ariaLabel }) {
 /**
  * Una casilla del mes en modo coincidencias.
  *
- * No repite lo que ya dice la rejilla (el número del día) y no satura: una
- * barra, y como mucho cuántos tramos hay. El detalle se ve al tocar el día.
+ * No repite lo que ya dice la rejilla (el número del día): solo se ve la
+ * barra de color. El detalle se consulta al tocar el día.
  */
 export function MatchDayCell({
   date,
@@ -140,26 +140,6 @@ export function MatchDayCell({
             onSelect={() => onSelect(date)}
             ariaLabel={etiqueta}
           />
-          {/* Solo lo imprescindible: el tipo y cuántos. Los nombres y las
-              horas están en el detalle del día, donde caben. */}
-          <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5">
-            {kinds.slice(0, 2).map((kind) => (
-              <span
-                key={kind}
-                aria-hidden="true"
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${TONOS[kind].barra}`}
-              />
-            ))}
-            {diaLibre ? (
-              <span className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 sm:text-[11px]">
-                Día libre
-              </span>
-            ) : (
-              <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 sm:text-[11px]">
-                {resumen.count === 1 ? "1 rato" : `${resumen.count} ratos`}
-              </span>
-            )}
-          </div>
         </div>
       )}
 
