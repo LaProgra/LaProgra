@@ -495,8 +495,8 @@ export function CalendarView({
       <div ref={view === "agenda" ? agendaHeaderRef : undefined} className={`${view === "mes" ? "shrink-0" : ""} ${view === "agenda" ? "sticky top-0 z-20 -mx-3 bg-[#F5F6F8] px-3 pb-2 pt-3 dark:bg-[#090B10] sm:-mx-5 sm:px-5 lg:-mx-7 lg:px-7" : ""}`}>
         {/* Sin el aviso de zona encima: ahora vive en AppNav, así que aquí no
             hay nada que empuje el mes hacia abajo. */}
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-y-2 lg:flex lg:justify-start">
+          <div className="lg:order-1">
             <div className="flex items-center gap-0">
               <button
                 onClick={() => moveMonth(-1)}
@@ -517,36 +517,8 @@ export function CalendarView({
               </button>
             </div>
           </div>
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {/* Dos lecturas del mismo calendario: las actividades de cada uno y
-              las coincidencias entre todos. El conmutador es lo único que
-              cambia; la rejilla, los días y el mes son los mismos. */}
-          {/* Sin amistades no hay nada que comparar: enseñar el conmutador a
-              quien no tiene a nadie sería ofrecer una puerta cerrada. Aparece
-              en cuanto llega la primera. */}
-          {onToggleMatches && friends.length > 0 && view === "mes" && (
-            <div className="flex rounded-[12px] bg-slate-200/70 p-1 dark:bg-white/[.07]">
-              {[
-                [false, "Actividades"],
-                [true, "Coincidencias"],
-              ].map(([value, etiqueta]) => (
-                <button
-                  key={etiqueta}
-                  type="button"
-                  onClick={() => value !== showMatches && onToggleMatches()}
-                  aria-pressed={showMatches === value}
-                  className={`min-h-8 rounded-[9px] px-3 text-xs font-semibold transition ${
-                    showMatches === value
-                      ? "bg-white text-slate-950 shadow-sm dark:bg-white/15 dark:text-white"
-                      : "text-slate-500"
-                  }`}
-                >
-                  {etiqueta}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="flex rounded-[12px] bg-slate-200/70 p-1 dark:bg-white/[.07]">
+
+          <div className="col-start-2 row-start-1 flex rounded-[12px] bg-slate-200/70 p-1 dark:bg-white/[.07] lg:order-3 lg:ml-3">
             {["mes", "agenda"].map((value) => (
               <button
                 key={value}
@@ -557,18 +529,41 @@ export function CalendarView({
               </button>
             ))}
           </div>
-          </div>
+
+          {friends.length > 0 && (
+            <div className="col-span-2 row-start-2 flex min-w-0 items-center justify-between gap-2 lg:order-2 lg:ml-auto">
+              <FriendPicker
+                friends={friends}
+                selectedIds={friendIds}
+                onChange={onFriendIdsChange}
+                className="min-w-0 flex-1 lg:w-[190px] lg:flex-none"
+              />
+              {onToggleMatches && view === "mes" && (
+                <div className="flex shrink-0 rounded-[12px] bg-slate-200/70 p-1 dark:bg-white/[.07]">
+                  {[
+                    [false, "Actividades"],
+                    [true, "Coincidencias"],
+                  ].map(([value, etiqueta]) => (
+                    <button
+                      key={etiqueta}
+                      type="button"
+                      onClick={() => value !== showMatches && onToggleMatches()}
+                      aria-pressed={showMatches === value}
+                      className={`min-h-8 rounded-[9px] px-3 text-xs font-semibold transition ${
+                        showMatches === value
+                          ? "bg-white text-slate-950 shadow-sm dark:bg-white/15 dark:text-white"
+                          : "text-slate-500"
+                      }`}
+                    >
+                      {etiqueta}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
-      {/* Se puede elegir quién aparece incluso con una sola amistad, o
-          desmarcar a todos para dejar solo las actividades propias. */}
-      {friends.length > 0 && (
-        <FriendPicker
-          friends={friends}
-          selectedIds={friendIds}
-          onChange={onFriendIdsChange}
-        />
-      )}
       {/* Sin amistades no hay nada que comparar: mejor decirlo y ofrecer el
           sitio donde se eligen, que enseñar una rejilla vacía sin explicación. */}
       {showMatches && view === "mes" && matchesLoading ? (

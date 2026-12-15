@@ -80,6 +80,11 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
     const html = calendario({ friends: [amistades[0]], friendIds: ["f1"] });
     expect(html).toContain("Coincidencias");
     expect(html).toContain("Viendo");
+    expect(html).toContain("lucide-eye");
+    expect(html.indexOf("Viendo")).toBeLessThan(html.indexOf("Actividades"));
+    expect(html).toContain("col-span-2 row-start-2");
+    expect(html).toContain("lg:order-2");
+    expect(html).toContain("lg:order-3");
   });
 
   it("con una sola amistad muestra el selector para poder ocultarla", () => {
