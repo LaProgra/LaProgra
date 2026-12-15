@@ -25,7 +25,7 @@ import { buildMonthSegments } from "../../lib/matchCalendar";
 import { MatchDayCell } from "./matchCalendar";
 import { DayTimeline } from "./dayTimeline";
 import { FriendPicker } from "./friendPicker";
-import { buildCalendarEvents, MatchLegend } from "./matchCalendar";
+import { buildCalendarEvents } from "./matchCalendar";
 import { ProfileMenuMark } from "../../components/shared";
 import {
   getEventDayIndicator,
@@ -517,7 +517,7 @@ export function CalendarView({
               </button>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {/* Dos lecturas del mismo calendario: las actividades de cada uno y
               las coincidencias entre todos. El conmutador es lo único que
               cambia; la rejilla, los días y el mes son los mismos. */}
@@ -560,21 +560,15 @@ export function CalendarView({
           </div>
         </div>
       </div>
-      {/* A quién estás mirando. Con una sola amistad no hay nada que elegir y
-          no se enseña; a partir de dos, una fila fina que se despliega. */}
-      {friends.length > 1 && (
+      {/* Se puede elegir quién aparece incluso con una sola amistad, o
+          desmarcar a todos para dejar solo las actividades propias. */}
+      {friends.length > 0 && (
         <FriendPicker
           friends={friends}
           selectedIds={friendIds}
           onChange={onFriendIdsChange}
         />
       )}
-      {showMatches && view === "mes" && (
-        <MatchLegend
-          kinds={[...new Set(matchGroups.map((grupo) => grupo.locationType))]}
-        />
-      )}
-
       {/* Sin amistades no hay nada que comparar: mejor decirlo y ofrecer el
           sitio donde se eligen, que enseñar una rejilla vacía sin explicación. */}
       {showMatches && view === "mes" && matchesLoading ? (

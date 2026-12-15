@@ -3,8 +3,8 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 // Los tres umbrales del calendario:
 //   sin amistades  -> no hay conmutador Actividades/Coincidencias
-//   una amistad    -> aparece el conmutador, sin selector (no hay nada que elegir)
-//   dos o más      -> aparece además el selector de a quién mirar
+//   una amistad    -> aparece el conmutador y el selector para poder ocultarla
+//   dos o más      -> el selector permite elegir cualquier subconjunto
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {
   url: "https://app.test/",
@@ -79,9 +79,10 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
   it("con una amistad aparece el conmutador", () => {
     const html = calendario({ friends: [amistades[0]], friendIds: ["f1"] });
     expect(html).toContain("Coincidencias");
+    expect(html).toContain("Viendo");
   });
 
-  it("con una sola amistad no hay selector: no hay nada que elegir", () => {
+  it("con una sola amistad muestra el selector para poder ocultarla", () => {
     const html = renderToStaticMarkup(
       React.createElement(FriendPicker, {
         friends: [amistades[0]],
@@ -89,18 +90,58 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
         onChange: () => {},
       }),
     );
-    expect(html).toBe("");
+    expect(html).toContain("Viendo");
+    expect(html).toContain("Todos mis amigos");
+    expect(html).toContain('aria-expanded="false"');
+  });
+
+  it("permitir desmarcar todos deja el calendario solo con actividades propias", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(FriendPicker, {
+        friends: [amistades[0]],
+        selectedIds: [],
+        onChange: () => {},
+      }),
+    );
+    expect(html).toContain("Solo tú");
+  });
+
+  it("se puede desmarcar Todos mis amigos para ver solo lo propio", async () => {
+    const { createRoot } = await import("react-dom/client");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const onChange = vi.fn();
+    const root = createRoot(container);
+
+    await React.act(async () => {
+      root.render(
+        React.createElement(FriendPicker, {
+          friends: [amistades[0]],
+          selectedIds: ["f1"],
+          onChange,
+        }),
+      );
+    });
+    await React.act(async () => {
+      container.querySelector('button[aria-expanded="false"]').click();
+    });
+    const todos = container.querySelector('button[aria-pressed="true"]');
+    await React.act(async () => todos.click());
+
+    expect(onChange).toHaveBeenCalledWith([]);
+    await React.act(async () => root.unmount());
+    container.remove();
   });
 
   it("con dos amistades sí hay selector", () => {
     const html = renderToStaticMarkup(
       React.createElement(FriendPicker, {
         friends: amistades.slice(0, 2),
-        selectedIds: [],
+        selectedIds: amistades.slice(0, 2).map((friend) => friend.id),
         onChange: () => {},
       }),
     );
-    expect(html).toContain("Todos tus amigos");
+    expect(html).toContain("Todos mis amigos");
     expect(html).toContain("Viendo");
   });
 });
@@ -147,8 +188,8 @@ describe("el selector dice a quién estás mirando", () => {
       }),
     );
 
-  it("sin elegir a nadie se mira a todos", () => {
-    expect(plegado([])).toContain("Todos tus amigos");
+  it("sin elegir amistades se muestran solo las actividades propias", () => {
+    expect(plegado([])).toContain("Solo tú");
   });
 
   it("con uno elegido se nombra a ese", () => {
@@ -156,21 +197,16 @@ describe("el selector dice a quién estás mirando", () => {
     // amistad aunque tengas tres.
     const html = plegado(["f2"]);
     expect(html).toContain("@luis");
-    expect(html).not.toContain("Todos tus amigos");
+    expect(html).not.toContain("Todos mis amigos");
   });
 
-  it("con varios elegidos se nombran, para no tener que abrir", () => {
-    // Saber con quién estás mirando no puede costar un toque: los nombres van
-    // en la propia fila.
-    const html = plegado(["f1", "f2"]);
-    expect(html).toContain("@ana");
-    expect(html).toContain("@luis");
-    expect(html).not.toContain("@marta");
+  it("con varios elegidos la fila resume cuántas amistades se miran", () => {
+    expect(plegado(["f1", "f2"])).toContain("2 amistades");
   });
 
   it("elegir a todos vuelve al estado sin filtro", () => {
     // «Todos» no es una lista de tres: es la ausencia de filtro, para que al
     // añadir una cuarta amistad entre sola.
-    expect(plegado(["f1", "f2", "f3"])).toContain("Todos tus amigos");
+    expect(plegado(["f1", "f2", "f3"])).toContain("Todos mis amigos");
   });
 });

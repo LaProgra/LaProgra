@@ -26,6 +26,8 @@ export function useFriendSchedules({ friendIds = [], month, year }) {
   useEffect(() => {
     if (!friendIds.length) {
       setScheduleUsers([]);
+      setLoading(false);
+      setError("");
       return undefined;
     }
     let cancelled = false;

@@ -102,7 +102,7 @@ describe("la barra de 24 h", () => {
 describe("la casilla del mes", () => {
   const fecha = { day: 2, month: 12, year: 2026 };
 
-  it("un día libre se llama por su nombre", () => {
+  it("un día libre muestra el color, sin texto explicativo", () => {
     const html = renderToStaticMarkup(
       React.createElement(MatchDayCell, {
         date: fecha,
@@ -111,13 +111,12 @@ describe("la casilla del mes", () => {
         onSelect: () => {},
       }),
     );
-    expect(html).toContain("Día libre");
-    expect(html).not.toContain("1 rato");
+    expect(html).not.toContain(">Día libre<");
+    expect(html).not.toContain(">1 rato<");
   });
 
-  it("un rato libre dice cuántos hay, no la hora", () => {
-    // La hora exacta vive en el detalle del día: en la casilla no cabe y
-    // saturaría.
+  it("un rato libre muestra solo la barra, sin texto ni hora", () => {
+    // La hora exacta vive en el detalle del día; la casilla queda limpia.
     const html = renderToStaticMarkup(
       React.createElement(MatchDayCell, {
         date: fecha,
@@ -126,7 +125,7 @@ describe("la casilla del mes", () => {
         onSelect: () => {},
       }),
     );
-    expect(html).toContain("1 rato");
+    expect(html).not.toContain(">1 rato<");
     expect(html).not.toContain("00:00");
   });
 

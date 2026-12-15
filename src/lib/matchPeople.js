@@ -14,19 +14,15 @@ import { personPalette } from "./personPalette";
 
 /** A quién se está mirando de verdad.
  *
- * Sin elección explícita manda todo el mundo. Una elección vacía también
- * manda a todos: un calendario en blanco porque desmarcaste el último nombre
- * no es lo que nadie quiere ver, y el botón de «ninguno» no existe.
+ * Sin elección explícita (`null`) se muestran todas las amistades. Una lista
+ * vacía es una elección válida: muestra solo las actividades propias.
  */
 export function effectiveFriendIds(selectedIds, friends = []) {
-  if (Array.isArray(selectedIds) && selectedIds.length) {
-    const disponibles = new Set(friends.map((friend) => friend.id));
-    const validos = selectedIds.filter((id) => disponibles.has(id));
-    // Un id que ya no existe (amistad borrada en otra pestaña) no puede dejar
-    // el calendario vacío.
-    return validos.length ? validos : friends.map((friend) => friend.id);
+  if (selectedIds === null || selectedIds === undefined) {
+    return friends.map((friend) => friend.id);
   }
-  return friends.map((friend) => friend.id);
+  const disponibles = new Set(friends.map((friend) => friend.id));
+  return selectedIds.filter((id) => disponibles.has(id));
 }
 
 /** Las personas que se pintan en el calendario: «Tú» y las amistades

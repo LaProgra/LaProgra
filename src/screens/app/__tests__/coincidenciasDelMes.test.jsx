@@ -81,18 +81,18 @@ describe("las coincidencias del mes", () => {
     expect(primera).toContain(">30<");
   });
 
-  it("un día con coincidencia dice qué es", () => {
+  it("un día con coincidencia muestra la barra sin explicación", () => {
     const html = render({
       groups: [grupo("2026-12-02", "2026-12-02T00:00:00.000Z", "2026-12-02T13:05:00.000Z")],
     });
-    expect(html).toContain("1 rato");
+    expect(html).not.toContain(">1 rato<");
   });
 
-  it("un día libre se llama día libre, no «1 rato»", () => {
+  it("un día libre no muestra explicación dentro de la celda", () => {
     const html = render({
       groups: [grupo("2026-12-05", "2026-12-05T00:00:00.000Z", "2026-12-05T23:00:00.000Z", "dayoff")],
     });
-    expect(html).toContain("Día libre");
+    expect(html).not.toContain(">Día libre<");
   });
 
   it("sin coincidencias lo dice, en vez de enseñar un mes vacío", () => {
@@ -123,6 +123,6 @@ describe("las coincidencias del mes", () => {
     });
     // Casilla 0 = 30 nov, casilla 1 = 1 dic, casilla 2 = 2 dic.
     const casillaDelDos = html.split("min-h-[82px]")[3];
-    expect(casillaDelDos).toContain("1 rato");
+    expect(casillaDelDos).not.toContain(">1 rato<");
   });
 });
