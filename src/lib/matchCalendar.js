@@ -188,10 +188,13 @@ export function minutosDelDia(iso, timeZone) {
 function depurarDia(tramos) {
   if (tramos.length <= 1) return tramos;
 
-  // Los días libres ya cubren todo el día: si hay uno, manda y no se pinta
-  // nada encima.
-  const diaLibre = tramos.find((tramo) => tramo.kind === "dayoff");
-  if (diaLibre) return [diaLibre];
+  // Un día libre completo solo manda si lo comparte todo el grupo seleccionado.
+  // Si faltan participantes, una coincidencia parcial de día libre no debe
+  // tapar los ratos libres reales de todos antes o después de un vuelo.
+  const diaLibreDeTodos = tramos.find(
+    (tramo) => tramo.kind === "dayoff" && tramo.all,
+  );
+  if (diaLibreDeTodos) return [diaLibreDeTodos];
 
   const ordenados = [...tramos].sort(
     (a, b) =>

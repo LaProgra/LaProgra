@@ -96,7 +96,7 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
       }),
     );
     expect(html).toContain("Ver");
-    expect(html).toContain("Todos mis amigos");
+    expect(html).toContain("Todos");
     expect(html).toContain('aria-expanded="false"');
   });
 
@@ -111,7 +111,7 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
     expect(html).toContain("Solo tú");
   });
 
-  it("se puede desmarcar Todos mis amigos para ver solo lo propio", async () => {
+  it("se puede desmarcar Todos para ver solo lo propio", async () => {
     const { createRoot } = await import("react-dom/client");
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -149,7 +149,7 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
         onChange: () => {},
       }),
     );
-    expect(html).toContain("Todos mis amigos");
+    expect(html).toContain("Todos");
     expect(html).toContain("Ver");
   });
 });
@@ -205,7 +205,7 @@ describe("el selector dice a quién estás mirando", () => {
     // amistad aunque tengas tres.
     const html = plegado(["f2"]);
     expect(html).toContain("@luis");
-    expect(html).not.toContain("Todos mis amigos");
+    expect(html).not.toContain("Todos");
   });
 
   it("con varios elegidos la fila resume cuántas amistades se miran", () => {
@@ -215,6 +215,6 @@ describe("el selector dice a quién estás mirando", () => {
   it("elegir a todos vuelve al estado sin filtro", () => {
     // «Todos» no es una lista de tres: es la ausencia de filtro, para que al
     // añadir una cuarta amistad entre sola.
-    expect(plegado(["f1", "f2", "f3"])).toContain("Todos mis amigos");
+    expect(plegado(["f1", "f2", "f3"])).toContain("Todos");
   });
 });

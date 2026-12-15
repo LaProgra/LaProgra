@@ -103,11 +103,28 @@ describe("colocar coincidencias en el día", () => {
   it("un día libre ocupa el día entero y manda sobre lo demás", () => {
     const segmentos = buildMonthSegments(
       [
-        grupo({ key: "a", locationType: "dayoff", matches: [] }),
+        grupo({
+          key: "a",
+          locationType: "dayoff",
+          matches: [
+            {
+              participants: [
+                { id: "me", username: "Tú" },
+                { id: "f1", username: "ana" },
+              ],
+            },
+          ],
+        }),
         grupo({
           key: "b",
           matches: [
-            raton("2026-12-02T08:00:00.000Z", "2026-12-02T10:00:00.000Z"),
+            {
+              ...raton("2026-12-02T08:00:00.000Z", "2026-12-02T10:00:00.000Z"),
+              participants: [
+                { id: "me", username: "Tú" },
+                { id: "f1", username: "ana" },
+              ],
+            },
           ],
         }),
       ],

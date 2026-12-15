@@ -8,7 +8,7 @@ import { buildColorFor } from "../../lib/matchPeople";
 
 const etiquetaDe = (elegidos, friends) => {
   if (elegidos.length === 0) return "Solo tú";
-  if (elegidos.length === friends.length) return "Todos mis amigos";
+  if (elegidos.length === friends.length) return "Todos";
   if (elegidos.length === 1) return `@${elegidos[0].username}`;
   return `${elegidos.length} amistades`;
 };
@@ -88,7 +88,7 @@ export function FriendPicker({
             >
               {todos && <Check size={10} strokeWidth={3} />}
             </span>
-            Todos mis amigos
+            Todos
           </button>
           <div className="my-1 h-px bg-black/[.06] dark:bg-white/[.08]" />
           {friends.map((friend) => {
