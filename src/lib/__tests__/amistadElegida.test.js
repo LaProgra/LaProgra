@@ -104,6 +104,61 @@ describe("mirar a una sola amistad", () => {
     ]);
   });
 
+  it("el día libre de dos no tapa los dos ratos libres del grupo de tres", () => {
+    const pablo = {
+      ...amistad("f3", "Pablo"),
+      events: [
+        {
+          id: "vuelo-pablo-10",
+          day: 10,
+          month: 12,
+          year: 2026,
+          label: "MAD-BCN-MAD",
+          type: "duty",
+          startsAt: "2026-12-10T13:00:00.000Z",
+          endsAt: "2026-12-10T15:00:00.000Z",
+          legs: [
+            {
+              sequence: 1,
+              flightNumber: "IB100",
+              originIata: "MAD",
+              destinationIata: "BCN",
+              departureAt: "2026-12-10T13:00:00.000Z",
+              arrivalAt: "2026-12-10T14:00:00.000Z",
+            },
+            {
+              sequence: 2,
+              flightNumber: "IB101",
+              originIata: "BCN",
+              destinationIata: "MAD",
+              departureAt: "2026-12-10T14:00:00.000Z",
+              arrivalAt: "2026-12-10T15:00:00.000Z",
+            },
+          ],
+        },
+      ],
+    };
+    const beatriz = {
+      ...amistad("f4", "Beatriz"),
+      events: [diaLibre("beatriz-10")],
+    };
+    const grupos = groupFriendMatches(
+      compareFriendSchedules([diaLibre("yo-10")], [pablo, beatriz], PERIODO),
+    );
+    const segmentos = buildMonthSegments(grupos, {
+      peopleCount: 3,
+      timeZone: "Europe/Madrid",
+    }).get("2026-12-10");
+
+    expect(segmentos).toHaveLength(2);
+    expect(segmentos.map((tramo) => tramo.kind)).toEqual(["freetime", "freetime"]);
+    expect(segmentos.every((tramo) => tramo.all)).toBe(true);
+    expect(segmentos.map(({ start, end }) => [start, end])).toEqual([
+      [0, 14 * 60],
+      [16 * 60, 24 * 60],
+    ]);
+  });
+
   it("la intensidad habla de quien miras, no del grupo entero", () => {
     // Si la intensidad se calculara con las tres personas, el día libre con
     // Ana sola saldría a dos tercios y la barra diría que falta alguien.

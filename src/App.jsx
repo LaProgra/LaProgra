@@ -448,7 +448,7 @@ export default function App() {
         />
       )}{" "}
       {screen === "app" && (
-        <div className="min-h-screen bg-[#F5F6F8] text-slate-950 dark:bg-[#090B10] dark:text-white">
+        <div className={`${active === "calendar" ? "h-[100dvh] overflow-hidden" : "min-h-screen"} bg-[#F5F6F8] text-slate-950 dark:bg-[#090B10] dark:text-white`}>
           <AppNav
             active={active}
             setActive={setActive}
@@ -462,7 +462,7 @@ export default function App() {
             syncFailure={syncFailure}
             onOpenFriends={() => setFriendsOpen(true)}
           />
-          <main className="lg:pl-[236px]">
+          <main className={`${active === "calendar" ? "h-full min-h-0 overflow-hidden" : ""} lg:pl-[236px]`}>
             {active === "calendar" && (
               <CalendarView
                 theme={theme}
