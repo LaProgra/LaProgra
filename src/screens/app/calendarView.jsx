@@ -865,7 +865,9 @@ export function CalendarView({
           day={timelineDay.day}
           users={[
             { id: "me", username: "Tú", events: Object.values(scheduleEvents || {}).flat() },
-            ...matchUsers,
+            // Esta fila propia ya está añadida arriba; evitar duplicarla si
+            // un llamador incluye «me» entre las personas visibles.
+            ...matchUsers.filter((user) => user.id !== "me"),
           ]}
           groups={matchGroups}
           timeZone={timeZone}

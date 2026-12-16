@@ -391,6 +391,10 @@ export default function App() {
     () => visiblePeople([], matchScheduleUsers, visibleFriendIds),
     [matchScheduleUsers, visibleFriendIds],
   );
+  const amistadesSeleccionadas = useMemo(
+    () => calendarioAmigos.filter((persona) => persona.id !== "me"),
+    [calendarioAmigos],
+  );
   const matchColorFor = useMemo(
     () => buildColorFor([{ id: "me" }, ...friends]),
     [friends],
@@ -404,7 +408,7 @@ export default function App() {
    * eso es exactamente lo que se calcula aquí. */
   const { groups: matchGroups } = useSharedMatches({
     myEvents,
-    scheduleUsers: calendarioAmigos.filter((persona) => persona.id !== "me"),
+    scheduleUsers: amistadesSeleccionadas,
     month: schedulePeriod.month,
     year: schedulePeriod.year,
     baseIata: profile.base,
@@ -484,7 +488,7 @@ export default function App() {
                 onLogout={logout}
                 onAddManualEvent={addManualEvent}
                 matchGroups={matchGroups}
-                matchUsers={calendarioAmigos}
+                matchUsers={amistadesSeleccionadas}
                 peopleCount={calendarioAmigos.length}
                 friends={friends}
                 friendIds={visibleFriendIds}
