@@ -87,13 +87,57 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
     expect(html).toContain("lg:order-3");
   });
 
-  it("sin amistades seleccionadas desactiva Coincidencias y ofrece abrir Ver", () => {
+  it("sin amistades elegidas no muestra un aviso ni activa coincidencias", () => {
     const html = calendario({ friends: [amistades[0]], friendIds: [], showMatches: true });
-    expect(html).toMatch(/disabled=""[^>]*>Coincidencias/);
-    expect(html).toContain("Elige al menos una amistad para ver coincidencias.");
-    expect(html).toContain("Elegir amistades");
+    expect(html).not.toMatch(/disabled=""[^>]*>Coincidencias/);
+    expect(html).not.toContain("Elige al menos una amistad para ver coincidencias.");
     expect(html).toMatch(/aria-pressed="true" class="[^"]*">Actividades/);
     expect(html).not.toContain("No hay ninguna amistad elegida");
+  });
+
+  it("al pulsar Coincidencias sin selección abre Ver sin cambiar de modo", async () => {
+    const { createRoot } = await import("react-dom/client");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onToggleMatches = vi.fn();
+    const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
+    const originalWindowRequestAnimationFrame = window.requestAnimationFrame;
+    globalThis.requestAnimationFrame = (callback) => {
+      callback();
+      return 1;
+    };
+    window.requestAnimationFrame = globalThis.requestAnimationFrame;
+
+    await React.act(async () => {
+      root.render(
+        React.createElement(CalendarView, {
+          theme: "light",
+          profile: { base: "MAD", username: "yo" },
+          schedule: { events: {}, period: { month: 12, year: 2026 } },
+          timeZone: "Europe/Madrid",
+          friends: [amistades[0]],
+          friendIds: [],
+          onFriendIdsChange: () => {},
+          onPeriodChange: () => {},
+          onToggleMatches,
+        }),
+      );
+    });
+    const coincidencias = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Coincidencias",
+    );
+    await React.act(async () => coincidencias.click());
+
+    expect(onToggleMatches).not.toHaveBeenCalled();
+    expect(container.querySelector('button[aria-expanded="true"]')).not.toBeNull();
+
+    await React.act(async () => root.unmount());
+    if (originalRequestAnimationFrame === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = originalRequestAnimationFrame;
+    if (originalWindowRequestAnimationFrame === undefined) delete window.requestAnimationFrame;
+    else window.requestAnimationFrame = originalWindowRequestAnimationFrame;
+    container.remove();
   });
 
   it("con una sola amistad muestra el selector para poder ocultarla", () => {
