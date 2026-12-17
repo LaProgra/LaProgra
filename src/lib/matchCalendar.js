@@ -68,9 +68,15 @@ function personasDe(grupo) {
  * @param {object} opciones
  * @param {number} opciones.peopleCount cuántas personas se comparan (tú incluido)
  * @param {string} opciones.timeZone zona del calendario
+ * @param {boolean} opciones.includePartialDayoffs incluir días libres de solo
+ *   parte del grupo (solo se usa en el detalle diario)
  */
 export function buildMonthSegments(grupos = [], options = {}) {
-  const { peopleCount = 2, timeZone = "Europe/Madrid" } = options;
+  const {
+    peopleCount = 2,
+    timeZone = "Europe/Madrid",
+    includePartialDayoffs = false,
+  } = options;
   const total = Math.max(2, peopleCount);
   const porDia = new Map();
 
@@ -92,8 +98,11 @@ export function buildMonthSegments(grupos = [], options = {}) {
       locationType: grupo.locationType,
     };
 
-    // Un día libre ocupa el día entero: no hace falta partir nada.
+    // Una barra de día libre en la vista mensual significa que todo el grupo
+    // está libre el día entero. Si solo libra un subconjunto, esa coincidencia
+    // se conserva para el detalle, pero no debe representar a todo el grupo.
     if (kind === "dayoff") {
+      if (!includePartialDayoffs && !base.all) return;
       añadir(grupo.date, {
         ...base,
         start: 0,
@@ -298,6 +307,9 @@ export function buildDayTimeline(users = [], grupos = [], options = {}) {
   const segments = (buildMonthSegments(grupos, {
     peopleCount: users.length,
     timeZone,
+    // El detalle diario sí conserva las coincidencias de un subconjunto: las
+    // franjas se dibujan solo en las filas de sus participantes.
+    includePartialDayoffs: true,
   }).get(clave) || []).sort((a, b) => a.start - b.start);
 
   return { clave, filas, segments };
