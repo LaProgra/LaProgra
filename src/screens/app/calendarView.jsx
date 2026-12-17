@@ -239,12 +239,12 @@ export function CalendarView({
   matchColorFor,
   showMatches = false,
   onToggleMatches,
-  onOpenFriends,
   matchesLoading = false,
 }) {
   const [view, setView] = useState("mes");
   const [selected, setSelected] = useState(null);
   const [timelineDay, setTimelineDay] = useState(null);
+  const [friendPickerOpen, setFriendPickerOpen] = useState(false);
 
   const [showManualModal, setShowManualModal] = useState(false);
   const monthScrollRef = useRef(null);
@@ -291,7 +291,15 @@ export function CalendarView({
       )
     : formatFirmaTime(selected || {}, timeZone);
   const scheduleEvents = schedule.events || schedule;
+  const hasSelectedFriends = friends.some((friend) => friendIds.includes(friend.id));
+  const matchesVisible = showMatches && hasSelectedFriends;
   const today = getDateInTimeZone(timeZone);
+
+  useEffect(() => {
+    // Si se desmarca la última amistad desde «Ver», vuelve a actividades y
+    // evita que Coincidencias reaparezca activa al seleccionar otra persona.
+    if (showMatches && !hasSelectedFriends) onToggleMatches?.();
+  }, [showMatches, hasSelectedFriends, onToggleMatches]);
   const currentPeriod = { month: today.month, year: today.year };
   const schedulePeriod = schedule.period || currentPeriod;
   useEffect(() => {
@@ -536,6 +544,8 @@ export function CalendarView({
                 friends={friends}
                 selectedIds={friendIds}
                 onChange={onFriendIdsChange}
+                open={friendPickerOpen}
+                onOpenChange={setFriendPickerOpen}
                 className="min-w-0 flex-1 lg:w-[190px] lg:flex-none"
               />
               {onToggleMatches && view === "mes" && (
@@ -547,13 +557,19 @@ export function CalendarView({
                     <button
                       key={etiqueta}
                       type="button"
-                      onClick={() => value !== showMatches && onToggleMatches()}
-                      aria-pressed={showMatches === value}
+                      onClick={() =>
+                        value && !hasSelectedFriends
+                          ? setFriendPickerOpen(true)
+                          : value !== matchesVisible && onToggleMatches()
+                      }
+                      disabled={Boolean(value) && !hasSelectedFriends}
+                      aria-pressed={matchesVisible === value}
+                      title={value && !hasSelectedFriends ? "Elige al menos una amistad" : undefined}
                       className={`min-h-8 rounded-[9px] px-3 text-xs font-semibold transition ${
-                        showMatches === value
+                        matchesVisible === value
                           ? "bg-white text-slate-950 shadow-sm dark:bg-white/15 dark:text-white"
                           : "text-slate-500"
-                      }`}
+                      } ${value && !hasSelectedFriends ? "cursor-not-allowed opacity-45" : ""}`}
                     >
                       {etiqueta}
                     </button>
@@ -564,9 +580,21 @@ export function CalendarView({
           )}
         </div>
       </div>
-      {/* Sin amistades no hay nada que comparar: mejor decirlo y ofrecer el
-          sitio donde se eligen, que enseñar una rejilla vacía sin explicación. */}
-      {showMatches && view === "mes" && matchesLoading ? (
+      {friends.length > 0 && !hasSelectedFriends && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200/70 bg-blue-50/70 px-3 py-2.5 text-xs dark:border-blue-400/20 dark:bg-blue-400/[.06]">
+          <p className="text-slate-600 dark:text-slate-300">
+            Elige al menos una amistad para ver coincidencias.
+          </p>
+          <button
+            type="button"
+            onClick={() => setFriendPickerOpen(true)}
+            className="shrink-0 rounded-full bg-[#176BFF] px-3 py-1.5 font-semibold text-white"
+          >
+            Elegir amistades
+          </button>
+        </div>
+      )}
+      {matchesVisible && view === "mes" && matchesLoading ? (
         <section className="mt-4 flex flex-col items-center gap-3 rounded-[18px] border border-black/[.07] bg-white px-6 py-12 text-center dark:border-white/[.08] dark:bg-[#14171A] sm:rounded-[22px]">
           <span
             className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-[#176BFF]"
@@ -577,24 +605,18 @@ export function CalendarView({
             Estamos leyendo las programaciones de tus amistades.
           </p>
         </section>
-      ) : showMatches && view === "mes" && !matchUsers.length ? (
+      ) : matchesVisible && view === "mes" && !matchUsers.length ? (
         <section className="mt-4 flex flex-col items-center gap-3 rounded-[18px] border border-dashed border-black/[.12] bg-white px-6 py-12 text-center dark:border-white/[.15] dark:bg-[#14171A] sm:rounded-[22px]">
           <p className="text-sm font-semibold">
-            No hay ninguna amistad elegida
+            No hay programación disponible para esta selección
           </p>
-          <p className="max-w-sm text-xs text-slate-500 dark:text-slate-400">
-            Una coincidencia es de dos: elige al menos una amistad para ver
-            cuándo os encontráis.
-          </p>
-          {onOpenFriends && (
-            <button
-              type="button"
-              onClick={onOpenFriends}
-              className="mt-1 rounded-full bg-[#176BFF] px-4 py-2 text-sm font-semibold text-white"
-            >
-              Elegir amistades
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setFriendPickerOpen(true)}
+            className="mt-1 rounded-full bg-[#176BFF] px-4 py-2 text-sm font-semibold text-white"
+          >
+            Elegir otras amistades
+          </button>
         </section>
       ) : view === "mes" ? (
         <motion.section
@@ -617,7 +639,7 @@ export function CalendarView({
             <div className="grid grid-cols-7">
               {monthDays.map((day, index) => {
                 // Solo en la rejilla del mes: la agenda tiene su propia forma.
-                if (showMatches && view === "mes") {
+                if (matchesVisible && view === "mes") {
                   const fecha = new Date(day.year, day.month - 1, day.day);
                   return (
                     <MatchDayCell

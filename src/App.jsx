@@ -497,7 +497,6 @@ export default function App() {
                 matchesLoading={matchScheduleLoading}
                 showMatches={showMatches}
                 onToggleMatches={() => setShowMatches((value) => !value)}
-                onOpenFriends={() => setFriendsOpen(true)}
               />
             )}{" "}
             {active === "freeDays" && (

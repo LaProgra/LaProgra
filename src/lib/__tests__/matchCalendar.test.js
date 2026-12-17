@@ -304,7 +304,7 @@ describe("la línea temporal del día", () => {
     expect(mia.blocks[0].end).toBe(16 * 60 + 15); // 16:15
   });
 
-  it("una actividad que cruza la medianoche llega al borde del día", () => {
+  it("una actividad que cruza la medianoche llega al borde del día de salida", () => {
     const { filas } = buildDayTimeline(
       [
         {
@@ -325,6 +325,30 @@ describe("la línea temporal del día", () => {
     );
     expect(filas[0].blocks[0].start).toBe(22 * 60);
     expect(filas[0].blocks[0].end).toBe(DAY_MINUTES);
+  });
+
+  it("en el día de llegada recorta la actividad a su hora real de fin", () => {
+    const { filas } = buildDayTimeline(
+      [
+        {
+          id: "swiftair",
+          username: "Swiftair",
+          events: [
+            {
+              id: "tls-cdg",
+              label: "TLS-CDG",
+              startsAt: "2026-12-30T22:30:00.000Z", // 23:30 del día 30
+              endsAt: "2026-12-31T01:15:00.000Z", // 02:15 del día 31
+            },
+          ],
+        },
+      ],
+      [],
+      { year: 2026, month: 12, day: 31, timeZone: "Europe/Madrid" },
+    );
+    expect(filas[0].blocks).toHaveLength(1);
+    expect(filas[0].blocks[0].start).toBe(0);
+    expect(filas[0].blocks[0].end).toBe(2 * 60 + 15);
   });
 
   it("las franjas comunes del día salen junto a las filas", () => {

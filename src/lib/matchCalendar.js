@@ -257,20 +257,18 @@ export function buildDayTimeline(users = [], grupos = [], options = {}) {
   // Solo las actividades que tocan **este** día: sin esto se pintaban todas
   // las del mes apiladas en la misma fila.
   const claveDia = dayKeyOf(year, month, day);
+  const fechaLocal = (instante) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(instante));
   const delDia = (event) => {
     if (!event.startsAt) return false;
     const inicio = new Date(event.startsAt).getTime();
     if (!Number.isFinite(inicio)) return false;
-    const diaInicio = new Intl.DateTimeFormat("en-CA", { timeZone }).format(
-      new Date(inicio),
-    );
+    const diaInicio = fechaLocal(inicio);
     if (diaInicio === claveDia) return true;
     // Un vuelo que cruza la medianoche sigue en el aire al empezar el día.
     const fin = event.endsAt ? new Date(event.endsAt).getTime() : inicio;
     if (!Number.isFinite(fin) || fin <= inicio) return false;
-    const diaFin = new Intl.DateTimeFormat("en-CA", { timeZone }).format(
-      new Date(fin - 1),
-    );
+    const diaFin = fechaLocal(fin - 1);
     return diaInicio < claveDia && diaFin >= claveDia;
   };
 
@@ -280,18 +278,19 @@ export function buildDayTimeline(users = [], grupos = [], options = {}) {
     blocks: (user.events || [])
       .filter(delDia)
       .map((event) => {
-        const inicioDelDia = new Date(
-          `${claveDia}T00:00:00`,
-        ).getTime();
+        const diaInicio = fechaLocal(new Date(event.startsAt).getTime());
+        const diaFin = event.endsAt
+          ? fechaLocal(new Date(event.endsAt).getTime())
+          : diaInicio;
         const start =
-          new Date(event.startsAt).getTime() < inicioDelDia
+          diaInicio < claveDia
             ? 0
             : minutosDelDia(event.startsAt, timeZone);
-        return {
-          event,
-          start,
-          end: finDelDia(event.startsAt, event.endsAt, timeZone),
-        };
+        const end =
+          diaFin > claveDia
+            ? DAY_MINUTES
+            : minutosDelDia(event.endsAt, timeZone);
+        return { event, start, end };
       })
       .filter((block) => block.end > block.start),
   }));
@@ -302,16 +301,4 @@ export function buildDayTimeline(users = [], grupos = [], options = {}) {
   }).get(clave) || []).sort((a, b) => a.start - b.start);
 
   return { clave, filas, segments };
-}
-
-/** Minutos del final; si acaba a medianoche, hasta el borde del día. */
-function finDelDia(startIso, endIso, timeZone) {
-  const fin = minutosDelDia(endIso, timeZone);
-  const inicio = minutosDelDia(startIso, timeZone);
-  if (fin > inicio) return fin;
-  // Cruza la medianoche: lo que cae en este día llega hasta las 24:00.
-  const mismoDia =
-    new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(startIso)) ===
-    new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date(endIso));
-  return mismoDia ? fin : DAY_MINUTES;
 }
