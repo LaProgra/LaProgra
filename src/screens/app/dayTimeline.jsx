@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Globe2, X } from "lucide-react";
 
 import { DAY_MINUTES, buildDayTimeline } from "../../lib/matchCalendar";
 
@@ -43,6 +43,7 @@ export function DayTimeline({
   users = [],
   groups = [],
   timeZone,
+  timeZoneLabel = "",
   // Sin paleta, cada fila saca su color del tipo: así el detalle nunca se
   // queda sin pintar por olvidar pasar la prop.
   colorFor = () => ({}),
@@ -50,6 +51,16 @@ export function DayTimeline({
   onSelectMatch,
 }) {
   const [detalle, setDetalle] = useState(null);
+  const detalleRef = useRef(null);
+
+  useEffect(() => {
+    if (!detalle) return undefined;
+    const cerrarDetalleFuera = (event) => {
+      if (!detalleRef.current?.contains(event.target)) setDetalle(null);
+    };
+    document.addEventListener("pointerdown", cerrarDetalleFuera);
+    return () => document.removeEventListener("pointerdown", cerrarDetalleFuera);
+  }, [detalle]);
 
   // Esc para cerrar, y el fondo no se mueve mientras el día está abierto: en
   // móvil el modal ocupa la pantalla y el scroll de debajo se quedaba pegado.
@@ -88,7 +99,12 @@ export function DayTimeline({
   const totalCoincidencias = segments.length;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/40 sm:items-center sm:p-5">
+    <div
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-950/40 sm:items-center sm:p-5"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose?.();
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -184,15 +200,13 @@ export function DayTimeline({
                             end: block.end,
                           })
                         }
-                        title={block.event.label}
-                        className="absolute inset-y-1 rounded-sm border border-white/40 bg-slate-700/85 px-1 text-left text-[9px] font-semibold leading-none text-white shadow-sm dark:border-black/40"
+                        aria-label={`Actividad: ${detailLabel(block.event)}`}
+                        className="absolute inset-y-1 rounded-sm border border-white/40 bg-slate-700/85 shadow-sm dark:border-black/40"
                         style={{
                           left: `${(block.start / DAY_MINUTES) * 100}%`,
                           width: `${Math.max(0.8, ((block.end - block.start) / DAY_MINUTES) * 100)}%`,
                         }}
-                      >
-                        <span className="block truncate">{block.event.label}</span>
-                      </button>
+                      />
                     ))}
                   </div>
                 </div>
@@ -216,7 +230,10 @@ export function DayTimeline({
         </div>
 
         {detalle && (
-          <footer className="border-t border-black/[.07] bg-slate-50 px-4 py-3 dark:border-white/[.08] dark:bg-white/[.03]">
+          <footer
+            ref={detalleRef}
+            className="border-t border-black/[.07] bg-slate-50 px-4 py-3 dark:border-white/[.08] dark:bg-white/[.03]"
+          >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -241,6 +258,12 @@ export function DayTimeline({
                     {duracion(detalle.end - detalle.start)}
                   </p>
                 ) : null}
+                {timeZoneLabel && (
+                  <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <Globe2 size={13} aria-hidden="true" />
+                    {timeZoneLabel}
+                  </p>
+                )}
               </div>
               <div className="flex shrink-0 gap-2">
                 {detalle.kind !== "activity" && onSelectMatch && (

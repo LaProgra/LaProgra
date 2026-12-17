@@ -166,6 +166,11 @@ describe("el burger de escritorio esconde PDF y uso horario", () => {
     });
     const avisoAntes = contenedor.querySelector('[role="status"]');
     expect(avisoAntes, "el aviso debe verse con el menú cerrado").toBeTruthy();
+    const horarios = [...contenedor.querySelectorAll("button")].find((button) =>
+      button.textContent.includes("Horarios"),
+    );
+    expect(horarios.getAttribute("aria-pressed")).toBe("true");
+    expect(horarios.className).toContain("bg-[#176BFF]");
 
     await abrir();
     expect(contenedor.querySelector('[role="status"]')).toBeFalsy();

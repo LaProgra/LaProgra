@@ -95,12 +95,11 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
     expect(html).not.toContain("No hay ninguna amistad elegida");
   });
 
-  it("al pulsar Coincidencias sin selección abre Ver sin cambiar de modo", async () => {
+  it("tras pulsar Coincidencias, seleccionar un amigo navega a esa capa", async () => {
     const { createRoot } = await import("react-dom/client");
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
-    const onToggleMatches = vi.fn();
     const originalRequestAnimationFrame = globalThis.requestAnimationFrame;
     const originalWindowRequestAnimationFrame = window.requestAnimationFrame;
     globalThis.requestAnimationFrame = (callback) => {
@@ -109,28 +108,42 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
     };
     window.requestAnimationFrame = globalThis.requestAnimationFrame;
 
-    await React.act(async () => {
-      root.render(
-        React.createElement(CalendarView, {
-          theme: "light",
-          profile: { base: "MAD", username: "yo" },
-          schedule: { events: {}, period: { month: 12, year: 2026 } },
-          timeZone: "Europe/Madrid",
-          friends: [amistades[0]],
-          friendIds: [],
-          onFriendIdsChange: () => {},
-          onPeriodChange: () => {},
-          onToggleMatches,
-        }),
-      );
-    });
+    function Harness() {
+      const [friendIds, setFriendIds] = React.useState([]);
+      const [showMatches, setShowMatches] = React.useState(false);
+      return React.createElement(CalendarView, {
+        theme: "light",
+        profile: { base: "MAD", username: "yo" },
+        schedule: { events: {}, period: { month: 12, year: 2026 } },
+        timeZone: "Europe/Madrid",
+        friends: [amistades[0]],
+        friendIds,
+        onFriendIdsChange: setFriendIds,
+        onPeriodChange: () => {},
+        showMatches,
+        onToggleMatches: () => setShowMatches((value) => !value),
+      });
+    }
+
+    await React.act(async () => root.render(React.createElement(Harness)));
     const coincidencias = [...container.querySelectorAll("button")].find(
       (button) => button.textContent === "Coincidencias",
     );
     await React.act(async () => coincidencias.click());
-
-    expect(onToggleMatches).not.toHaveBeenCalled();
     expect(container.querySelector('button[aria-expanded="true"]')).not.toBeNull();
+
+    const selector = container.querySelector(".absolute");
+    const ana = [...selector.querySelectorAll("button")].find(
+      (button) => button.textContent.includes("@ana"),
+    );
+    await React.act(async () => ana.click());
+
+    const botonCoincidencias = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Coincidencias",
+    );
+    expect(botonCoincidencias.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent).toContain("No hay programación disponible para esta selección");
+    expect(container.querySelector('button[aria-expanded="true"]')).toBeNull();
 
     await React.act(async () => root.unmount());
     if (originalRequestAnimationFrame === undefined) delete globalThis.requestAnimationFrame;

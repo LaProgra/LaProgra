@@ -218,7 +218,14 @@ export function AppNav({
                   flotante. */}
               <div className="relative grid grid-cols-3 gap-2">
                 <button type="button" onClick={() => runCalendarAction("create")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-[#176BFF] text-[11px] font-semibold text-white"><Plus size={19} />Crear</button>
-                <button type="button" onClick={() => runCalendarAction("toggle-times")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Clock3 size={19} />Horarios</button>
+                <button
+                  type="button"
+                  onClick={() => runCalendarAction("toggle-times")}
+                  aria-pressed={timesVisible}
+                  className={`flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] text-[11px] font-semibold transition ${timesVisible ? "bg-[#176BFF] text-white" : "bg-slate-50 text-slate-700 dark:bg-white/[.06] dark:text-slate-200"}`}
+                >
+                  <Clock3 size={19} />Horarios
+                </button>
                 <button
                   type="button"
                   onClick={() => setDesktopMenuOpen((value) => !value)}
@@ -312,7 +319,14 @@ export function AppNav({
             <button type="button" onClick={() => runCalendarAction("create")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-[#176BFF] text-[11px] font-semibold text-white"><Plus size={19} />Crear</button>
             <button type="button" onClick={() => runCalendarAction("download")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Download size={19} />PDF</button>
             {active === "calendar" && (
-              <button type="button" onClick={() => runCalendarAction("toggle-times")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Clock3 size={19} />Horarios</button>
+              <button
+                type="button"
+                onClick={() => runCalendarAction("toggle-times")}
+                aria-pressed={timesVisible}
+                className={`flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] text-[11px] font-semibold transition ${timesVisible ? "bg-[#176BFF] text-white" : "bg-slate-50 text-slate-700 dark:bg-white/[.06] dark:text-slate-200"}`}
+              >
+                <Clock3 size={19} />Horarios
+              </button>
             )}
           </div>
           {active === "calendar" && (

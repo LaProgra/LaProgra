@@ -245,6 +245,7 @@ export function CalendarView({
   const [selected, setSelected] = useState(null);
   const [timelineDay, setTimelineDay] = useState(null);
   const [friendPickerOpen, setFriendPickerOpen] = useState(false);
+  const [matchesPendingFriendSelection, setMatchesPendingFriendSelection] = useState(false);
 
   const [showManualModal, setShowManualModal] = useState(false);
   const monthScrollRef = useRef(null);
@@ -273,11 +274,13 @@ export function CalendarView({
   }, [showSlabTimes]);
   // La del modal, que sí es de un evento concreto: en Local puede ser la de su
   // origen y no la del calendario.
-  const zonaGalleta = describeHoursBadge(selected || {}, preferencia, {
+  const opcionesZona = {
     baseIata: profile?.base,
     baseTimeZone: getAirportTimeZone(profile?.base),
     displayTimeZone: timeZone,
-  });
+  };
+  const zonaGalleta = describeHoursBadge(selected || {}, preferencia, opcionesZona);
+  const zonaCoincidencia = describeHoursBadge({}, preferencia, opcionesZona);
   // La firma se lee en la misma zona que el resto del modal: en Local, la del
   // aeropuerto donde se firma (el origen del primer tramo). Antes se leía en la
   // zona de la vista, que solo coincidía cuando era la base.
@@ -300,6 +303,24 @@ export function CalendarView({
     // evita que Coincidencias reaparezca activa al seleccionar otra persona.
     if (showMatches && !hasSelectedFriends) onToggleMatches?.();
   }, [showMatches, hasSelectedFriends, onToggleMatches]);
+
+  const openFriendsForMatches = () => {
+    setMatchesPendingFriendSelection(true);
+    setFriendPickerOpen(true);
+  };
+  const handleFriendIdsChange = (nextIds) => {
+    onFriendIdsChange?.(nextIds);
+    const hasNextFriend = friends.some((friend) => nextIds.includes(friend.id));
+    if (!matchesPendingFriendSelection || !hasNextFriend) return;
+    setMatchesPendingFriendSelection(false);
+    setFriendPickerOpen(false);
+    if (!matchesVisible) onToggleMatches?.();
+  };
+  const handleFriendPickerOpenChange = (open) => {
+    setFriendPickerOpen(open);
+    if (!open) setMatchesPendingFriendSelection(false);
+  };
+
   const currentPeriod = { month: today.month, year: today.year };
   const schedulePeriod = schedule.period || currentPeriod;
   useEffect(() => {
@@ -543,9 +564,9 @@ export function CalendarView({
               <FriendPicker
                 friends={friends}
                 selectedIds={friendIds}
-                onChange={onFriendIdsChange}
+                onChange={handleFriendIdsChange}
                 open={friendPickerOpen}
-                onOpenChange={setFriendPickerOpen}
+                onOpenChange={handleFriendPickerOpenChange}
                 className="min-w-0 flex-1 lg:w-[190px] lg:flex-none"
               />
               {onToggleMatches && view === "mes" && (
@@ -559,7 +580,7 @@ export function CalendarView({
                       type="button"
                       onClick={() => {
                         if (value && !hasSelectedFriends) {
-                          setFriendPickerOpen(true);
+                          openFriendsForMatches();
                           return;
                         }
                         if (value !== matchesVisible) onToggleMatches();
@@ -879,6 +900,7 @@ export function CalendarView({
           ]}
           groups={matchGroups}
           timeZone={timeZone}
+          timeZoneLabel={zonaCoincidencia}
           colorFor={matchColorFor}
           onClose={() => setTimelineDay(null)}
         />
