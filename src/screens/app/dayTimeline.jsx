@@ -32,9 +32,9 @@ const NOMBRES = {
 /**
  * El día, hora a hora.
  *
- * Una fila por persona con sus actividades, y por encima las franjas en las
- * que coinciden, que cruzan todas las filas: así se ve **quién** coincide, no
- * solo que hay coincidencia.
+ * Una fila por persona con sus actividades; cada franja común aparece solo en
+ * las filas de quienes participan. Así se ve **quién** coincide, no solo que
+ * hay coincidencia.
  */
 export function DayTimeline({
   year,
@@ -151,21 +151,26 @@ export function DayTimeline({
                     </span>
                   </div>
                   <div className="relative h-7 flex-1 overflow-hidden rounded-md bg-black/[.04] dark:bg-white/[.05]">
-                    {/* Franjas comunes: pintadas detrás de las actividades,
-                        cruzando la fila entera. */}
-                    {segments.map((segment, index) => (
-                      <button
-                        key={`${segment.key}-${index}`}
-                        type="button"
-                        onClick={() => setDetalle(segment)}
-                        aria-label={`${NOMBRES[segment.kind]} de ${hm(segment.start)} a ${hm(segment.end)}`}
-                        className={`absolute inset-y-0 border-x ${TONOS[segment.kind]}`}
-                        style={{
-                          left: `${(segment.start / DAY_MINUTES) * 100}%`,
-                          width: `${Math.max(0.6, (segment.minutes / DAY_MINUTES) * 100)}%`,
-                        }}
-                      />
-                    ))}
+                    {/* Cada coincidencia solo aparece en las filas de sus
+                        participantes: una pareja no implica que coincida todo
+                        el grupo seleccionado. */}
+                    {segments
+                      .filter((segment) =>
+                        segment.people.some((person) => person.id === fila.id),
+                      )
+                      .map((segment, index) => (
+                        <button
+                          key={`${segment.key}-${index}`}
+                          type="button"
+                          onClick={() => setDetalle(segment)}
+                          aria-label={`${NOMBRES[segment.kind]} de ${hm(segment.start)} a ${hm(segment.end)}`}
+                          className={`absolute inset-y-0 border-x ${TONOS[segment.kind]}`}
+                          style={{
+                            left: `${(segment.start / DAY_MINUTES) * 100}%`,
+                            width: `${Math.max(0.6, (segment.minutes / DAY_MINUTES) * 100)}%`,
+                          }}
+                        />
+                      ))}
                     {/* Actividades de la persona en esa fila. */}
                     {fila.blocks.map((block, index) => (
                       <button

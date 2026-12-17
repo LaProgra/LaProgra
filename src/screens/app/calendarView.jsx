@@ -557,19 +557,19 @@ export function CalendarView({
                     <button
                       key={etiqueta}
                       type="button"
-                      onClick={() =>
-                        value && !hasSelectedFriends
-                          ? setFriendPickerOpen(true)
-                          : value !== matchesVisible && onToggleMatches()
-                      }
-                      disabled={Boolean(value) && !hasSelectedFriends}
+                      onClick={() => {
+                        if (value && !hasSelectedFriends) {
+                          setFriendPickerOpen(true);
+                          return;
+                        }
+                        if (value !== matchesVisible) onToggleMatches();
+                      }}
                       aria-pressed={matchesVisible === value}
-                      title={value && !hasSelectedFriends ? "Elige al menos una amistad" : undefined}
                       className={`min-h-8 rounded-[9px] px-3 text-xs font-semibold transition ${
                         matchesVisible === value
                           ? "bg-white text-slate-950 shadow-sm dark:bg-white/15 dark:text-white"
                           : "text-slate-500"
-                      } ${value && !hasSelectedFriends ? "cursor-not-allowed opacity-45" : ""}`}
+                      }`}
                     >
                       {etiqueta}
                     </button>
@@ -580,20 +580,6 @@ export function CalendarView({
           )}
         </div>
       </div>
-      {friends.length > 0 && !hasSelectedFriends && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200/70 bg-blue-50/70 px-3 py-2.5 text-xs dark:border-blue-400/20 dark:bg-blue-400/[.06]">
-          <p className="text-slate-600 dark:text-slate-300">
-            Elige al menos una amistad para ver coincidencias.
-          </p>
-          <button
-            type="button"
-            onClick={() => setFriendPickerOpen(true)}
-            className="shrink-0 rounded-full bg-[#176BFF] px-3 py-1.5 font-semibold text-white"
-          >
-            Elegir amistades
-          </button>
-        </div>
-      )}
       {matchesVisible && view === "mes" && matchesLoading ? (
         <section className="mt-4 flex flex-col items-center gap-3 rounded-[18px] border border-black/[.07] bg-white px-6 py-12 text-center dark:border-white/[.08] dark:bg-[#14171A] sm:rounded-[22px]">
           <span
