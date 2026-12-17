@@ -6,6 +6,7 @@ import especiales from "./fixtures/caracteres-especiales.ics?raw";
 
 const todosLosEventos = (parsed) => Object.values(parsed.events).flat();
 const porUid = (parsed, uid) => todosLosEventos(parsed).find((e) => e.uid === uid);
+const eventoConResumen = (summary) => `BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:RE6-TEST\nSUMMARY:${summary}\nDESCRIPTION:Reporting time : 2300\nDTSTART;TZID=Europe/Madrid:20270103T000000\nDTEND;TZID=Europe/Madrid:20270103T235900\nLOCATION:(2300Z-2259Z) MAD\nEND:VEVENT\nEND:VCALENDAR`;
 
 describe("importSwiftairSchedule", () => {
   it("detecta el periodo del calendario", () => {
@@ -42,6 +43,46 @@ describe("importSwiftairSchedule", () => {
         arrivalAt: "2026-10-07T12:30:00.000Z",
       },
     ]);
+  });
+
+  it("clasifica un código de reserva con sufijo y ruta MAD-MAD como reserva", () => {
+    const reserva = porUid(
+      importSwiftairSchedule(eventoConResumen("RE6  MAD-MAD")),
+      "RE6-TEST",
+    );
+
+    expect(reserva).toMatchObject({
+      day: 3,
+      month: 1,
+      year: 2027,
+      startsAt: "2027-01-02T23:00:00.000Z",
+      endsAt: "2027-01-03T22:59:00.000Z",
+      firmaAt: "2027-01-02T23:00:00.000Z",
+      label: "RE6",
+      desc: "Reserva",
+      type: "reserve",
+      flightNumber: "",
+      originIata: "",
+      destinationIata: "",
+      situated: false,
+      legs: [],
+    });
+  });
+
+  it("no confunde un número de vuelo con el prefijo de un código si la ruta es distinta", () => {
+    const vuelo = porUid(
+      importSwiftairSchedule(eventoConResumen("RE6  MAD-BCN")),
+      "RE6-TEST",
+    );
+
+    expect(vuelo).toMatchObject({
+      label: "MAD-BCN",
+      type: "duty",
+      flightNumber: "RE6",
+      originIata: "MAD",
+      destinationIata: "BCN",
+    });
+    expect(vuelo.legs).toHaveLength(1);
   });
 
   it("no inventa piernas para actividades sin vuelo ni para días completos", () => {

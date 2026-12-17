@@ -368,20 +368,43 @@ export function createSwiftairParser(context) {
   /** @param {string} summary @returns {ClassifiedEvent} */
   function classifySwiftairEvent(summary) {
     const token = normalizeToken(summary);
+    /**
+     * @param {string} code
+     * @param {{ slab: string, explanation: string }} activity
+     * @param {string} [label]
+     * @returns {ClassifiedEvent}
+     */
+    const asActivity = (code, activity, label = activity.slab) => ({
+      label,
+      desc: activity.explanation,
+      type: getActivityType(code),
+      flightNumber: "",
+      originIata: "",
+      destinationIata: "",
+      situated: false,
+    });
     const activity = swiftairCodesByIdent.get(token);
-    if (activity) {
-      return {
-        label: activity.slab,
-        desc: activity.explanation,
-        type: getActivityType(token),
-        flightNumber: "",
-        originIata: "",
-        destinationIata: "",
-        situated: false,
-      };
-    }
+    if (activity) return asActivity(token, activity);
 
     const flightMatch = summary.match(/^\s*(\S+)\s+([A-Z]{3})-([A-Z]{3})\b/i);
+    // Algunos eventos de reserva llevan un sufijo numérico en el identificador
+    // (p. ej. "RE6 MAD-MAD"). El código base existe en el catálogo de
+    // actividades, y la ruta MAD-MAD es el marcador de reserva del feed, no un
+    // vuelo. Limitarlo a una ruta circular evita confundir vuelos reales cuyo
+    // número coincida con un código de actividad (p. ej. RE6 MAD-BCN).
+    const activitySuffix = token.match(/^([A-Z]+)\d+$/);
+    const suffixActivity = activitySuffix
+      ? swiftairCodesByIdent.get(activitySuffix[1])
+      : null;
+    if (
+      suffixActivity &&
+      activitySuffix &&
+      getActivityType(activitySuffix[1]) === "reserve" &&
+      flightMatch &&
+      flightMatch[2].toUpperCase() === flightMatch[3].toUpperCase()
+    ) {
+      return asActivity(activitySuffix[1], suffixActivity, token);
+    }
     if (flightMatch) {
       const flightNumber = normalizeFlightNumber(flightMatch[1]);
       if (!/[A-Z]/i.test(flightNumber) || !/\d/.test(flightNumber)) {
