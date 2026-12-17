@@ -100,6 +100,45 @@ describe("colocar coincidencias en el día", () => {
     expect(dia2[0].end).toBe(14 * 60 + 5); // 14:05, la firma
   });
 
+  it("en la celda mensual un día libre parcial no se confunde con uno de todo el grupo", () => {
+    const diaLibreDeDos = grupo({
+      key: "amigos-libres",
+      locationType: "dayoff",
+      matches: [
+        {
+          participants: [
+            { id: "bea", username: "Bea" },
+            { id: "pablo", username: "Pablo" },
+          ],
+        },
+      ],
+    });
+    const ratoDeTodos = grupo({
+      key: "rato-todos",
+      locationType: "freetime",
+      matches: [
+        conParticipantes(
+          "2026-12-02",
+          "2026-12-02T09:00:00.000Z",
+          "2026-12-02T11:00:00.000Z",
+          [
+            { id: "me", username: "Tú" },
+            { id: "bea", username: "Bea" },
+            { id: "pablo", username: "Pablo" },
+          ],
+        ),
+      ],
+    });
+
+    const segmentos = buildMonthSegments([diaLibreDeDos, ratoDeTodos], {
+      peopleCount: 3,
+      timeZone: "Europe/Madrid",
+    }).get("2026-12-02");
+
+    expect(segmentos.map((segmento) => segmento.kind)).toEqual(["freetime"]);
+    expect(segmentos[0].all).toBe(true);
+  });
+
   it("un día libre ocupa el día entero y manda sobre lo demás", () => {
     const segmentos = buildMonthSegments(
       [
