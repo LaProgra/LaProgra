@@ -87,17 +87,28 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
     expect(html).toContain("lg:order-3");
   });
 
+  it("sin amistades seleccionadas desactiva Coincidencias y ofrece abrir Ver", () => {
+    const html = calendario({ friends: [amistades[0]], friendIds: [], showMatches: true });
+    expect(html).toMatch(/disabled=""[^>]*>Coincidencias/);
+    expect(html).toContain("Elige al menos una amistad para ver coincidencias.");
+    expect(html).toContain("Elegir amistades");
+    expect(html).toMatch(/aria-pressed="true" class="[^"]*">Actividades/);
+    expect(html).not.toContain("No hay ninguna amistad elegida");
+  });
+
   it("con una sola amistad muestra el selector para poder ocultarla", () => {
     const html = renderToStaticMarkup(
       React.createElement(FriendPicker, {
         friends: [amistades[0]],
         selectedIds: ["f1"],
         onChange: () => {},
+        open: true,
       }),
     );
     expect(html).toContain("Ver");
     expect(html).toContain("Todos");
-    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toMatch(/class="hidden truncate text-slate-400 lg:inline">MAD<\/span>/);
   });
 
   it("permitir desmarcar todos deja el calendario solo con actividades propias", () => {
@@ -137,6 +148,34 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
     await React.act(async () => todos.click());
 
     expect(onChange).toHaveBeenCalledWith([]);
+    await React.act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("el desplegable se cierra al pulsar fuera", async () => {
+    const { createRoot } = await import("react-dom/client");
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await React.act(async () => {
+      root.render(
+        React.createElement(FriendPicker, {
+          friends: [amistades[0]],
+          selectedIds: ["f1"],
+          onChange: () => {},
+        }),
+      );
+    });
+    await React.act(async () => {
+      container.querySelector('button[aria-expanded="false"]').click();
+    });
+    expect(container.querySelector(".absolute")).not.toBeNull();
+    await React.act(async () => {
+      document.body.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true }));
+    });
+    expect(container.querySelector(".absolute")).toBeNull();
+
     await React.act(async () => root.unmount());
     container.remove();
   });

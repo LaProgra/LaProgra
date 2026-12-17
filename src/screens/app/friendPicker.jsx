@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Eye } from "lucide-react";
 
 import { buildColorFor } from "../../lib/matchPeople";
@@ -18,8 +18,33 @@ export function FriendPicker({
   selectedIds = [],
   onChange,
   className = "",
+  open: openProp,
+  onOpenChange,
 }) {
-  const [abierto, setAbierto] = useState(false);
+  const [abiertoInterno, setAbiertoInterno] = useState(false);
+  const abierto = openProp ?? abiertoInterno;
+  const contenedorRef = useRef(null);
+  const setAbierto = (valor) => {
+    const siguiente = typeof valor === "function" ? valor(abierto) : valor;
+    if (openProp === undefined) setAbiertoInterno(siguiente);
+    onOpenChange?.(siguiente);
+  };
+
+  useEffect(() => {
+    if (!abierto) return undefined;
+    const cerrarFuera = (event) => {
+      if (!contenedorRef.current?.contains(event.target)) setAbierto(false);
+    };
+    const cerrarConEscape = (event) => {
+      if (event.key === "Escape") setAbierto(false);
+    };
+    document.addEventListener("pointerdown", cerrarFuera);
+    document.addEventListener("keydown", cerrarConEscape);
+    return () => {
+      document.removeEventListener("pointerdown", cerrarFuera);
+      document.removeEventListener("keydown", cerrarConEscape);
+    };
+  }, [abierto]);
 
   // El color sale de la lista completa, no de lo elegido: así un nombre no
   // cambia de color al desmarcar al de al lado.
@@ -46,7 +71,7 @@ export function FriendPicker({
   };
 
   return (
-    <div className={`relative min-w-0 ${className}`}>
+    <div ref={contenedorRef} className={`relative min-w-0 ${className}`}>
       <button
         type="button"
         onClick={() => setAbierto((valor) => !valor)}
@@ -119,7 +144,7 @@ export function FriendPicker({
                   @{friend.username}
                 </span>
                 {(friend.base_city || friend.base) && (
-                  <span className="truncate text-slate-400">
+                  <span className="hidden truncate text-slate-400 lg:inline">
                     {friend.base_city || friend.base}
                   </span>
                 )}
