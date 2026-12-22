@@ -12,7 +12,7 @@ export function LaPrograMark({ compact = false, alert = false }) {
 }
 
 
-export function ProfileMenuMark({ compact = false, alert = false, onOpenSummary, onOpenFriends, onOpenSettings, onLogout }) {
+export function ProfileMenuMark({ compact = false, alert = false, onOpenSummary, onOpenFriends, onOpenSettings, onLogout, renderCompactTrigger }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const triggerRef = useRef(null);
@@ -82,8 +82,8 @@ export function ProfileMenuMark({ compact = false, alert = false, onOpenSummary,
   ) : null;
 
   return <>
-    <button ref={triggerRef} type="button" onClick={() => setOpen((value) => !value)} aria-label={alert ? "Abrir menú de usuario. Hay un aviso en Ajustes" : "Abrir menú de usuario"} aria-haspopup="menu" aria-expanded={open} className={`flex items-center rounded-[14px] text-left transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-white/[.07] ${compact ? "p-0.5" : "w-full p-2"}`}>
-      <LaPrograMark compact={compact} alert={alert} />
+    <button ref={triggerRef} type="button" onClick={() => setOpen((value) => !value)} aria-label={open ? "Cerrar menú de usuario" : alert ? "Abrir menú de usuario. Hay un aviso en Ajustes" : "Abrir menú de usuario"} aria-haspopup="menu" aria-expanded={open} className={`flex items-center rounded-[14px] text-left transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-white/[.07] ${compact ? renderCompactTrigger ? "h-11 w-11 justify-center p-0" : "p-0.5" : "w-full p-2"}`}>
+      {compact && renderCompactTrigger ? renderCompactTrigger(open) : <LaPrograMark compact={compact} alert={alert} />}
     </button>
     {portal}
   </>;

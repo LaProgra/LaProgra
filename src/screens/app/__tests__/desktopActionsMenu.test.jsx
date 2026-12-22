@@ -189,6 +189,31 @@ describe("el burger de escritorio esconde PDF y uso horario", () => {
     expect(burger()).toBeFalsy();
   });
 
+  it("en compacto, el logo abre acciones y el burger abre el menú de usuario", async () => {
+    await montar({ desktop: false });
+
+    const logo = contenedor.querySelector('[aria-label="Acciones del calendario"]');
+    expect(logo).toBeTruthy();
+    await act(async () => {
+      logo.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    expect(contenedor.querySelector('section[aria-label="Acciones y uso horario"]')).toBeTruthy();
+    expect(logo.getAttribute("aria-expanded")).toBe("true");
+
+    await act(async () => {
+      contenedor
+        .querySelector('[aria-label="Cerrar acciones"]')
+        .dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    const burger = contenedor.querySelector('[aria-label="Abrir menú de usuario"]');
+    expect(burger).toBeTruthy();
+    await act(async () => {
+      burger.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    expect(document.body.querySelector('[role="menu"][aria-label="Menú de usuario"]')).toBeTruthy();
+    expect(contenedor.querySelector('section[aria-label="Acciones y uso horario"]')).toBeFalsy();
+  });
+
   it("en compacto, Amigos vive en el menú de usuario y no en la barra", async () => {
     const onOpenFriends = vi.fn();
     await montar({ desktop: false, onOpenFriends });

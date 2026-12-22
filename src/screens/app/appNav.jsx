@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { BarChart3, CalendarDays, Clock3, Download, Globe2, Menu, Plus, Settings, Users, X } from "lucide-react";
-import { AlertDot, ProfileMenuMark } from "../../components/shared";
+import { AlertDot, LaPrograMark, ProfileMenuMark } from "../../components/shared";
 import {
   describeHoursBadge,
   describeTimeZone,
@@ -296,7 +296,16 @@ export function AppNav({
       )}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-black/[.08] bg-white/90 px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl dark:border-white/[.08] dark:bg-[#101216]/90 lg:hidden">
         <div className="mx-auto grid max-w-md grid-cols-2 items-center">
-          <div className="justify-self-start">
+          <button
+            type="button"
+            onClick={() => setCompactMenuOpen((value) => !value)}
+            aria-label="Acciones del calendario"
+            aria-expanded={compactMenuOpen}
+            className="grid h-11 w-11 place-items-center justify-self-start rounded-[14px] transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-white/[.07]"
+          >
+            <LaPrograMark compact />
+          </button>
+          <div className="justify-self-end">
             <ProfileMenuMark
               compact
               alert={hasSyncFailure}
@@ -307,9 +316,16 @@ export function AppNav({
                 onOpenFriends?.();
               }}
               onLogout={onLogout}
+              renderCompactTrigger={(open) => (
+                <span className="relative grid h-11 w-11 place-items-center">
+                  {open ? <X size={22} /> : <Menu size={23} />}
+                  {hasSyncFailure && (
+                    <AlertDot className="absolute right-2 top-2 h-2.5 w-2.5 ring-white dark:ring-[#101216]" />
+                  )}
+                </span>
+              )}
             />
           </div>
-          <button type="button" onClick={() => setCompactMenuOpen((value) => !value)} aria-label="Acciones del calendario" aria-expanded={compactMenuOpen} className="grid h-11 w-11 place-items-center justify-self-end rounded-[14px] text-slate-600 transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-slate-300 dark:hover:bg-white/[.07]">{compactMenuOpen ? <X size={22} /> : <Menu size={23} />}</button>
         </div>
       </nav>
       {compactMenuOpen && <>
