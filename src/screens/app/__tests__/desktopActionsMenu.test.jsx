@@ -94,6 +94,20 @@ describe("el burger de escritorio esconde PDF y uso horario", () => {
     expect(burger().parentElement).toBe(botonHorarios.parentElement);
   });
 
+  it("LaPrograMark en desktop navega al calendario sin desplegar menú", async () => {
+    const setActive = vi.fn();
+    await montar({ active: "summary", setActive });
+    const logo = contenedor.querySelector('[aria-label="Ir al calendario"]');
+    expect(logo).toBeTruthy();
+
+    await act(async () => {
+      logo.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(setActive).toHaveBeenCalledWith("calendar");
+    expect(document.body.querySelector('[role="menu"]')).toBeFalsy();
+  });
+
   it("cerrado, PDF y selector no están en la columna", async () => {
     await montar();
     const aside = contenedor.querySelector("aside");
@@ -126,6 +140,23 @@ describe("el burger de escritorio esconde PDF y uso horario", () => {
     // Y se cierra, que es lo que se espera tras elegir una acción.
     expect(subMenu()).toBeFalsy();
     window.removeEventListener("calendar:download", escucha);
+  });
+
+  it("Cerrar sesión queda dentro de Más y cierra el sub-menú", async () => {
+    const onLogout = vi.fn();
+    await montar({ onLogout });
+    await abrir();
+    const boton = [...subMenu().querySelectorAll("button")].find((item) =>
+      item.textContent.includes("Cerrar sesión"),
+    );
+    expect(boton).toBeTruthy();
+
+    await act(async () => {
+      boton.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(onLogout).toHaveBeenCalledTimes(1);
+    expect(subMenu()).toBeFalsy();
   });
 
   it("se cierra con el fondo y con el propio burger", async () => {

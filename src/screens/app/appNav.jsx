@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, CalendarDays, Clock3, Download, Globe2, Menu, Plus, Settings, Users, X } from "lucide-react";
+import { BarChart3, CalendarDays, Clock3, Download, Globe2, LogOut, Menu, Plus, Settings, Users, X } from "lucide-react";
 import { AlertDot, LaPrograMark, ProfileMenuMark } from "../../components/shared";
 import {
   describeHoursBadge,
@@ -181,7 +181,14 @@ export function AppNav({
   if (desktop) {
     return (
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[236px] flex-col border-r border-black/[.06] bg-white px-4 py-5 dark:border-white/[.07] dark:bg-[#101216] lg:flex">
-        <ProfileMenuMark alert={hasSyncFailure} onLogout={onLogout} />
+        <button
+          type="button"
+          onClick={() => setActive("calendar")}
+          aria-label="Ir al calendario"
+          className="w-full rounded-[14px] p-2 text-left transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-white/[.07]"
+        >
+          <LaPrograMark alert={hasSyncFailure} />
+        </button>
         <nav className="mt-10 space-y-1">
           {items.map(([id, Icon, label]) => (
             <button
@@ -271,6 +278,17 @@ export function AppNav({
                           onTimeZoneChange={onTimeZoneChange}
                         />
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDesktopMenuOpen(false);
+                          onLogout?.();
+                        }}
+                        className="mt-3 flex w-full items-center gap-2.5 rounded-[12px] border-t border-black/[.07] px-3 py-3 text-xs font-semibold text-red-600 transition hover:bg-red-50 dark:border-white/[.08] dark:text-red-400 dark:hover:bg-red-950/30"
+                      >
+                        <LogOut size={16} />
+                        Cerrar sesión
+                      </button>
                     </section>
                   </>
                 )}
