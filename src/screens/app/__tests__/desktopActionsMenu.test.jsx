@@ -245,6 +245,57 @@ describe("el burger de escritorio esconde PDF y uso horario", () => {
     expect(contenedor.querySelector('section[aria-label="Acciones y uso horario"]')).toBeFalsy();
   });
 
+  it("el menú compacto está centrado e incluye Calendario", async () => {
+    const setActive = vi.fn();
+    await montar({ desktop: false, active: "summary", setActive });
+
+    await act(async () => {
+      contenedor
+        .querySelector('[aria-label="Acciones del calendario"]')
+        .dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+
+    const menu = contenedor.querySelector(
+      'section[aria-label="Acciones y uso horario"]',
+    );
+    expect(menu).toBeTruthy();
+    expect(menu.className).toContain("left-1/2");
+    expect(menu.className).toContain("top-1/2");
+    const calendario = [...menu.querySelectorAll("button")].find((button) =>
+      button.textContent.includes("Calendario"),
+    );
+    expect(calendario).toBeTruthy();
+
+    await act(async () => {
+      calendario.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    expect(setActive).toHaveBeenCalledWith("calendar");
+    expect(
+      contenedor.querySelector('section[aria-label="Acciones y uso horario"]'),
+    ).toBeFalsy();
+  });
+
+  it("el menú compacto bloquea el scroll y se cierra con Escape", async () => {
+    await montar({ desktop: false });
+    await act(async () => {
+      contenedor
+        .querySelector('[aria-label="Acciones del calendario"]')
+        .dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    expect(document.body.style.overflow).toBe("hidden");
+
+    await act(async () => {
+      document.dispatchEvent(
+        new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+
+    expect(
+      contenedor.querySelector('section[aria-label="Acciones y uso horario"]'),
+    ).toBeFalsy();
+    expect(document.body.style.overflow).toBe("");
+  });
+
   it("en compacto, Amigos vive en el menú de usuario y no en la barra", async () => {
     const onOpenFriends = vi.fn();
     await montar({ desktop: false, onOpenFriends });

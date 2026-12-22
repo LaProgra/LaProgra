@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import {
-  ArrowLeft,
   Briefcase,
   Building2,
   Car,
@@ -154,7 +153,10 @@ function MarkWorkedForm({ day, timeZone, onCancel, onSave, saving, error }) {
         timeZone,
         time,
         // Un campo vacío o con basura no debe inventarse una duración.
-        hours: hours === "" || !Number.isFinite(Number(hours)) ? null : Number(hours),
+        hours:
+          hours === "" || !Number.isFinite(Number(hours))
+            ? null
+            : Number(hours),
         desc,
       }),
     );
@@ -163,7 +165,8 @@ function MarkWorkedForm({ day, timeZone, onCancel, onSave, saving, error }) {
     <div className="mt-4 rounded-[16px] border border-black/[.08] bg-slate-50/70 p-4 dark:border-white/[.09] dark:bg-white/[.03]">
       <h4 className="font-semibold">Marcar como trabajado</h4>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-        Se guardará como un evento en este día, así que dejará de contar como libre.
+        Se guardará como un evento en este día, así que dejará de contar como
+        libre.
       </p>
 
       <fieldset className="mt-3">
@@ -258,7 +261,6 @@ export function FreeDaysView({
   restCodes = EMPTY_REST_CODES,
   onToggleRestCode,
   onMarkWorked,
-  onBack,
   onPeriodChange,
 }) {
   const period = schedulePeriod;
@@ -282,7 +284,12 @@ export function FreeDaysView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schedule, period.month, period.year, timeZone]);
 
-  const freeDays = countFreeDays({ todos: events }, period, (event) => dayOf(event)?.day, restCodes);
+  const freeDays = countFreeDays(
+    { todos: events },
+    period,
+    (event) => dayOf(event)?.day,
+    restCodes,
+  );
   const { hueco, dias } = buildDays(events, period, dayOf, restCodes);
   const pendientes = ambiguousRestLabels(events, restCodes);
 
@@ -292,7 +299,11 @@ export function FreeDaysView({
     try {
       await onToggleRestCode(label, esDescanso);
     } catch (toggleError) {
-      setError(toggleError instanceof Error ? toggleError.message : "No se ha podido guardar.");
+      setError(
+        toggleError instanceof Error
+          ? toggleError.message
+          : "No se ha podido guardar.",
+      );
     } finally {
       setGuardando("");
     }
@@ -314,7 +325,9 @@ export function FreeDaysView({
       setMarcando(null);
     } catch (saveError) {
       setErrorTrabajo(
-        saveError instanceof Error ? saveError.message : "No se ha podido guardar.",
+        saveError instanceof Error
+          ? saveError.message
+          : "No se ha podido guardar.",
       );
     } finally {
       setGuardandoTrabajo(false);
@@ -329,42 +342,56 @@ export function FreeDaysView({
   const detalle = abierto && dias.find((info) => info.day === abierto);
 
   return (
-    <div className="mx-auto max-w-3xl px-5 pb-24 pt-8 lg:px-8 lg:pb-8">
-      <button
-        onClick={onBack}
-        className="mb-6 grid h-10 w-10 place-items-center rounded-full text-slate-600 hover:bg-black/5 dark:text-slate-300 dark:hover:bg-white/[.07]"
-        aria-label="Volver"
-      >
-        <ArrowLeft size={20} />
-      </button>
-
-      <h1 className="text-3xl font-semibold tracking-[-0.04em]">Días libres</h1>
-      <div className="mt-3 flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => onPeriodChange?.({ month: period.month === 1 ? 12 : period.month - 1, year: period.month === 1 ? period.year - 1 : period.year })}
-          className="grid h-9 w-9 place-items-center rounded-full hover:bg-black/5 dark:hover:bg-white/[.07]"
-          aria-label="Mes anterior"
-        >
-          ‹
-        </button>
-        <h2 className="min-w-[170px] text-center text-lg font-semibold capitalize">{monthLabel(period)}</h2>
-        <button
-          type="button"
-          onClick={() => onPeriodChange?.({ month: period.month === 12 ? 1 : period.month + 1, year: period.month === 12 ? period.year + 1 : period.year })}
-          className="grid h-9 w-9 place-items-center rounded-full hover:bg-black/5 dark:hover:bg-white/[.07]"
-          aria-label="Mes siguiente"
-        >
-          ›
-        </button>
-      </div>
-
-      <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">
-        <strong className="text-slate-900 dark:text-white">{freeDays}</strong>{" "}
-        {freeDays === 1 ? "día libre" : "días libres"} de {dias.length}. Cuenta los
-        días sin volar, sin cursos y sin guardias; las vacaciones y los descansos
-        también son libres.
-      </p>
+    <div className="mx-auto max-w-4xl px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:pb-8">
+      <header className="flex flex-col gap-4 rounded-[20px] border border-black/[.06] bg-white p-4 dark:border-white/[.08] dark:bg-[#14171A] sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[.16em] text-slate-400">
+            Resumen mensual
+          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-[-0.04em] sm:text-3xl">
+            Días libres
+          </h1>
+          <p className="mt-2 max-w-xl text-sm text-slate-600 dark:text-slate-300">
+            <strong className="text-slate-900 dark:text-white">
+              {freeDays}
+            </strong>{" "}
+            {freeDays === 1 ? "día libre" : "días libres"} de {dias.length}.
+            Cuenta los días sin volar, cursos ni guardias; también incluye
+            vacaciones y descansos.
+          </p>
+        </div>
+        <div className="inline-flex w-fit items-center gap-1 self-start rounded-full border border-black/[.06] bg-slate-50 p-1 dark:border-white/[.08] dark:bg-white/[.04] sm:self-auto">
+          <button
+            type="button"
+            onClick={() =>
+              onPeriodChange?.({
+                month: period.month === 1 ? 12 : period.month - 1,
+                year: period.month === 1 ? period.year - 1 : period.year,
+              })
+            }
+            className="grid h-9 w-9 place-items-center rounded-full hover:bg-white dark:hover:bg-white/[.08]"
+            aria-label="Mes anterior"
+          >
+            ‹
+          </button>
+          <h2 className="min-w-[150px] text-center text-sm font-semibold capitalize sm:text-base">
+            {monthLabel(period)}
+          </h2>
+          <button
+            type="button"
+            onClick={() =>
+              onPeriodChange?.({
+                month: period.month === 12 ? 1 : period.month + 1,
+                year: period.month === 12 ? period.year + 1 : period.year,
+              })
+            }
+            className="grid h-9 w-9 place-items-center rounded-full hover:bg-white dark:hover:bg-white/[.08]"
+            aria-label="Mes siguiente"
+          >
+            ›
+          </button>
+        </div>
+      </header>
 
       {/* Rejilla del mes */}
       <section
@@ -384,7 +411,11 @@ export function FreeDaysView({
               propio objeto del día y la comparación nunca casaba, así que el
               panel no llegaba a abrirse. */}
           {dias.map((info) => (
-            <DayCell key={info.day} info={info} onOpen={() => setAbierto(info.day)} />
+            <DayCell
+              key={info.day}
+              info={info}
+              onOpen={() => setAbierto(info.day)}
+            />
           ))}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
@@ -420,7 +451,9 @@ export function FreeDaysView({
             </button>
           </div>
           {detalle.worked.length === 0 && detalle.rest.length === 0 && (
-            <p className="mt-2 text-sm text-slate-500">No hay nada programado.</p>
+            <p className="mt-2 text-sm text-slate-500">
+              No hay nada programado.
+            </p>
           )}
           {/* El sentido contrario: el importador lo da por libre y la persona
               trabajó. Se ofrece solo en días libres: en uno ya trabajado no hay
@@ -450,13 +483,20 @@ export function FreeDaysView({
           )}
           <ul className="mt-3 space-y-1.5 text-sm">
             {[...detalle.worked, ...detalle.rest].map((event, index) => (
-              <li key={`${event.label}-${index}`} className="flex items-center gap-2">
+              <li
+                key={`${event.label}-${index}`}
+                className="flex items-center gap-2"
+              >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${detalle.worked.includes(event) ? "bg-slate-400" : "bg-emerald-500"}`}
                   aria-hidden="true"
                 />
-                <span className="font-medium">{event.label || "Sin etiqueta"}</span>
-                {event.desc && <span className="text-slate-500">· {event.desc}</span>}
+                <span className="font-medium">
+                  {event.label || "Sin etiqueta"}
+                </span>
+                {event.desc && (
+                  <span className="text-slate-500">· {event.desc}</span>
+                )}
               </li>
             ))}
           </ul>
@@ -467,12 +507,15 @@ export function FreeDaysView({
       {pendientes.length > 0 && (
         <section className="mt-6 rounded-[20px] border border-blue-200 bg-blue-50/60 p-5 dark:border-blue-900/40 dark:bg-blue-950/20">
           <h2 className="flex items-center gap-2 font-semibold">
-            <HelpCircle size={18} className="text-blue-600 dark:text-blue-400" />
+            <HelpCircle
+              size={18}
+              className="text-blue-600 dark:text-blue-400"
+            />
             ¿Alguna de estas etiquetas es descanso?
           </h2>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-            No las reconocemos como trabajo ni como descanso. Contéstame una vez y
-            se aplicará a todos los meses.
+            No las reconocemos como trabajo ni como descanso. Contéstame una vez
+            y se aplicará a todos los meses.
           </p>
           <ul className="mt-4 space-y-2">
             {pendientes.map(({ label, days }) => (
@@ -503,12 +546,14 @@ export function FreeDaysView({
       <section className="mt-6 rounded-[20px] border border-black/[.06] bg-white p-5 dark:border-white/[.07] dark:bg-[#14171A]">
         <h2 className="font-semibold">Tus etiquetas de descanso</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Estas etiquetas cuentan siempre como día libre, aunque el importador las
-          interpretara como trabajo.
+          Estas etiquetas cuentan siempre como día libre, aunque el importador
+          las interpretara como trabajo.
         </p>
 
         {restCodes.size === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">Todavía no has marcado ninguna.</p>
+          <p className="mt-3 text-sm text-slate-500">
+            Todavía no has marcado ninguna.
+          </p>
         ) : (
           <ul className="mt-3 flex flex-wrap gap-2">
             {[...restCodes].sort().map((label) => (
@@ -543,7 +588,10 @@ export function FreeDaysView({
             className="min-h-11 flex-1 rounded-[12px] border border-black/10 bg-transparent px-3 text-sm dark:border-white/10"
             aria-label="Etiqueta de descanso"
           />
-          <Button disabled={!manual.trim() || Boolean(guardando)} onClick={marcarManual}>
+          <Button
+            disabled={!manual.trim() || Boolean(guardando)}
+            onClick={marcarManual}
+          >
             <Pencil size={15} /> Añadir
           </Button>
         </div>

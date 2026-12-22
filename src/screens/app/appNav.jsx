@@ -158,6 +158,19 @@ export function AppNav({
     window.addEventListener("calendar:times-visible", onTimes);
     return () => window.removeEventListener("calendar:times-visible", onTimes);
   }, []);
+  useEffect(() => {
+    if (!compactMenuOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setCompactMenuOpen(false);
+    };
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [compactMenuOpen]);
   const avisoVisible =
     (showTimeZoneNotice || timesVisible) &&
     active === "calendar" &&
@@ -348,8 +361,23 @@ export function AppNav({
       </nav>
       {compactMenuOpen && <>
         <button type="button" aria-label="Cerrar acciones" onClick={() => setCompactMenuOpen(false)} className="fixed inset-0 z-[90] bg-black/25 backdrop-blur-[1px] lg:hidden" />
-        <section aria-label="Acciones y uso horario" className="fixed bottom-[calc(72px+env(safe-area-inset-bottom))] right-3 z-[91] w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-[22px] border border-black/[.08] bg-white p-3 shadow-2xl dark:border-white/[.1] dark:bg-[#181B20] lg:hidden">
-          <div className="mb-3 grid grid-cols-3 gap-2">
+        <section
+          role="dialog"
+          aria-modal="true"
+          aria-label="Acciones y uso horario"
+          className="fixed left-1/2 top-1/2 z-[91] max-h-[min(88dvh,44rem)] w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[22px] border border-black/[.08] bg-white p-3 shadow-2xl dark:border-white/[.1] dark:bg-[#181B20] lg:hidden"
+        >
+          <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => {
+                setCompactMenuOpen(false);
+                setActive("calendar");
+              }}
+              className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"
+            >
+              <CalendarDays size={19} />Calendario
+            </button>
             <button type="button" onClick={() => runCalendarAction("create")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-[#176BFF] text-[11px] font-semibold text-white"><Plus size={19} />Crear</button>
             <button type="button" onClick={() => runCalendarAction("download")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Download size={19} />PDF</button>
             {active === "calendar" && (
@@ -365,15 +393,16 @@ export function AppNav({
           </div>
           {active === "calendar" && (
             <TimeZoneSelector
-                timeZonePreference={timeZonePreference}
-                baseIata={baseIata}
-                baseTimeZone={baseTimeZone}
-                displayTimeZone={displayTimeZone}
-                onTimeZoneChange={onTimeZoneChange}
-              />
+              timeZonePreference={timeZonePreference}
+              baseIata={baseIata}
+              baseTimeZone={baseTimeZone}
+              displayTimeZone={displayTimeZone}
+              onTimeZoneChange={onTimeZoneChange}
+            />
           )}
         </section>
       </>}
+
     </>
   );
 }
