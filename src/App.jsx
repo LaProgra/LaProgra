@@ -520,7 +520,6 @@ export default function App() {
                   onOpenFreeDays={() => setActive("freeDays")}
                   schedulePeriod={schedulePeriod}
                   onPeriodChange={setSchedulePeriod}
-                  onBack={() => setActive("calendar")}
                   timeZone={displayTimeZone}
                   theme={theme}
                 />
@@ -565,7 +564,6 @@ export default function App() {
                   const url = await loadSwiftairCalendarSource(session?.user?.id);
                   await syncSchedule(url);
                 }}
-                onBack={() => setActive("calendar")}
               />
             )}
           </main>

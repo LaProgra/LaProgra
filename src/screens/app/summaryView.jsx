@@ -10,7 +10,6 @@ import {
   Timer,
   ChevronLeft,
   ChevronRight,
-  ArrowLeft,
 } from "lucide-react";
 import { divIcon } from "leaflet";
 import {
@@ -136,7 +135,10 @@ function calculateSummary(
     if (!airport || airport !== nextFlight.originIata) return [];
     const hours = (nextFlight.departureAt - flight.arrivalAt) / HOUR;
     if (hours <= 0 || hours > 24) return [];
-    const date = getDateInTimeZone(timeZone, new Date(flight.arrivalAt).toISOString());
+    const date = getDateInTimeZone(
+      timeZone,
+      new Date(flight.arrivalAt).toISOString(),
+    );
     return [
       {
         hours,
@@ -199,7 +201,7 @@ function Metric({ icon: Icon, label, value, detail, onClick, actionLabel }) {
   // el mismo aspecto para que la rejilla no cambie.
   if (!onClick) {
     return (
-      <article className="rounded-[18px] border border-black/[.06] bg-white p-4 dark:border-white/[.08] dark:bg-[#14171A]">
+      <article className="h-full min-h-32 rounded-[18px] border border-black/[.06] bg-white p-4 dark:border-white/[.08] dark:bg-[#14171A]">
         {contenido}
       </article>
     );
@@ -209,7 +211,7 @@ function Metric({ icon: Icon, label, value, detail, onClick, actionLabel }) {
     <button
       type="button"
       onClick={onClick}
-      className="rounded-[18px] border border-black/[.06] bg-white p-4 text-left transition hover:border-blue-300 hover:bg-blue-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/[.08] dark:bg-[#14171A] dark:hover:border-blue-800 dark:hover:bg-blue-950/20"
+      className="h-full min-h-32 rounded-[18px] border border-black/[.06] bg-white p-4 text-left transition hover:border-blue-300 hover:bg-blue-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/[.08] dark:bg-[#14171A] dark:hover:border-blue-800 dark:hover:bg-blue-950/20"
     >
       {contenido}
     </button>
@@ -302,7 +304,6 @@ export function SummaryView({
   timeZone,
   profile,
   onPeriodChange,
-  onBack,
   restCodes = EMPTY_REST_CODES,
   onOpenFreeDays,
 }) {
@@ -340,7 +341,8 @@ export function SummaryView({
       [...summary.destinationCounts.entries()]
         .filter(([destination]) => destination !== baseIata)
         .sort(
-          (left, right) => right[1] - left[1] || left[0].localeCompare(right[0]),
+          (left, right) =>
+            right[1] - left[1] || left[0].localeCompare(right[0]),
         ),
     [summary.destinationCounts, baseIata],
   );
@@ -370,7 +372,9 @@ export function SummaryView({
           iguales(anteriores, conCoordenadas) ? anteriores : conCoordenadas,
         );
       })
-      .catch((error) => console.error("No se pudieron cargar las coordenadas", error));
+      .catch((error) =>
+        console.error("No se pudieron cargar las coordenadas", error),
+      );
     return () => {
       cancelled = true;
     };
@@ -380,38 +384,38 @@ export function SummaryView({
     onPeriodChange({ month: next.getMonth() + 1, year: next.getFullYear() });
   };
   return (
-    <div className="mx-auto max-w-[1200px] px-4 pb-24 pt-7 sm:px-6 lg:px-8 lg:pb-8">
-      <header>
-        <button
-          onClick={onBack}
-          className="mb-6 grid h-10 w-10 place-items-center rounded-full text-slate-600 hover:bg-black/5 dark:text-slate-300 dark:hover:bg-white/[.07]"
-          aria-label="Volver al calendario"
-        >
-          <ArrowLeft size={20} />
-        </button>
-        <h1 className="text-3xl font-semibold tracking-[-0.04em]">Resumen</h1>
-        <div className="mt-3 flex items-center gap-1">
+    <div className="mx-auto max-w-[1200px] px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:pb-8">
+      <header className="flex flex-col gap-4 rounded-[20px] border border-black/[.06] bg-white p-4 dark:border-white/[.08] dark:bg-[#14171A] sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[.16em] text-slate-400">
+            Estadísticas
+          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-[-0.04em] sm:text-3xl">
+            Resumen
+          </h1>
+        </div>
+        <div className="inline-flex w-fit items-center gap-1 self-start rounded-full border border-black/[.06] bg-slate-50 p-1 dark:border-white/[.08] dark:bg-white/[.04] sm:self-auto">
           <button
             onClick={() => moveMonth(-1)}
             aria-label="Mes anterior"
-            className="grid h-9 w-9 place-items-center rounded-full hover:bg-black/5 dark:hover:bg-white/[.07]"
+            className="grid h-9 w-9 place-items-center rounded-full hover:bg-white dark:hover:bg-white/[.08]"
           >
             <ChevronLeft size={19} />
           </button>
-          <h2 className="min-w-[170px] text-center text-lg font-semibold capitalize">
+          <h2 className="min-w-[150px] text-center text-sm font-semibold capitalize sm:text-base">
             {periodLabel(period)}
           </h2>
           <button
             onClick={() => moveMonth(1)}
             aria-label="Mes siguiente"
-            className="grid h-9 w-9 place-items-center rounded-full hover:bg-black/5 dark:hover:bg-white/[.07]"
+            className="grid h-9 w-9 place-items-center rounded-full hover:bg-white dark:hover:bg-white/[.08]"
           >
             <ChevronRight size={19} />
           </button>
         </div>
       </header>
       {noData ? (
-        <div className="mt-8 rounded-[20px] border border-dashed border-black/[.12] bg-white p-8 text-center dark:border-white/[.14] dark:bg-[#14171A]">
+        <div className="mt-5 rounded-[20px] border border-dashed border-black/[.12] bg-white p-8 text-center dark:border-white/[.14] dark:bg-[#14171A]">
           <CalendarCheck2 className="mx-auto text-slate-400" size={28} />
           <p className="mt-3 font-semibold">
             No hay eventos en esta programación
@@ -422,7 +426,10 @@ export function SummaryView({
         </div>
       ) : (
         <>
-          <section className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <section
+            aria-label="Estadísticas mensuales"
+            className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4"
+          >
             <Metric
               icon={Clock3}
               label="Horas"
@@ -432,9 +439,9 @@ export function SummaryView({
               icon={CalendarCheck2}
               label="Días libres"
               value={summary.freeDays}
-              detail="Sin vuelos, cursos ni guardias: incluye vacaciones y descansos"
+              detail="Sin vuelos, cursos ni guardias; incluye vacaciones y descansos"
               onClick={onOpenFreeDays}
-              actionLabel="Ver el detalle día a día"
+              actionLabel="Ver el detalle"
             />
             <Metric
               icon={Plane}
@@ -442,22 +449,18 @@ export function SummaryView({
               value={summary.flights.length}
               detail={`${summary.routes.size} rutas distintas`}
             />
-          </section>
-          <section className="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Metric
               icon={AlarmClock}
               label="Madrugones"
               value={summary.early}
               detail="Antes de 08:00"
             />
-
             <Metric
               icon={Moon}
               label="Llegadas tarde"
               value={summary.late}
               detail="Después de las 23:00 o de madrugada"
             />
-
             <Metric
               icon={Timer}
               label="Vuelo más largo"
@@ -479,7 +482,7 @@ export function SummaryView({
               }
             />
           </section>
-          <section className="mt-6">
+          <section className="mt-5">
             <DestinationMap destinations={mappedDestinations} />
           </section>
           {/* Destination chips are represented directly by the map markers. */}
