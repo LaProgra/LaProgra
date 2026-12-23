@@ -245,10 +245,8 @@ describe("el burger de escritorio esconde PDF y uso horario", () => {
     expect(contenedor.querySelector('section[aria-label="Acciones y uso horario"]')).toBeFalsy();
   });
 
-  it("el menú compacto está centrado e incluye Calendario", async () => {
-    const setActive = vi.fn();
-    await montar({ desktop: false, active: "summary", setActive });
-
+  it("el menú de acciones centrado no incluye Calendario", async () => {
+    await montar({ desktop: false });
     await act(async () => {
       contenedor
         .querySelector('[aria-label="Acciones del calendario"]')
@@ -261,15 +259,39 @@ describe("el burger de escritorio esconde PDF y uso horario", () => {
     expect(menu).toBeTruthy();
     expect(menu.className).toContain("left-1/2");
     expect(menu.className).toContain("top-1/2");
-    const calendario = [...menu.querySelectorAll("button")].find((button) =>
-      button.textContent.includes("Calendario"),
-    );
-    expect(calendario).toBeTruthy();
+    expect(menu.textContent).toContain("Crear");
+    expect(menu.textContent).toContain("PDF");
+    expect(menu.textContent).not.toContain("Calendario");
+  });
+
+  it("desde otra pantalla el logo vuelve al calendario sin abrir acciones", async () => {
+    const setActive = vi.fn();
+    await montar({ desktop: false, active: "summary", setActive });
+    const logo = contenedor.querySelector('[aria-label="Ir al calendario"]');
+    expect(logo).toBeTruthy();
 
     await act(async () => {
-      calendario.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+      logo.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
     });
+
     expect(setActive).toHaveBeenCalledWith("calendar");
+    expect(
+      contenedor.querySelector('section[aria-label="Acciones y uso horario"]'),
+    ).toBeFalsy();
+  });
+
+  it("cierra las acciones si la pantalla deja de ser Calendario", async () => {
+    await montar({ desktop: false });
+    await act(async () => {
+      contenedor
+        .querySelector('[aria-label="Acciones del calendario"]')
+        .dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    expect(
+      contenedor.querySelector('section[aria-label="Acciones y uso horario"]'),
+    ).toBeTruthy();
+
+    await montar({ desktop: false, active: "summary" });
     expect(
       contenedor.querySelector('section[aria-label="Acciones y uso horario"]'),
     ).toBeFalsy();

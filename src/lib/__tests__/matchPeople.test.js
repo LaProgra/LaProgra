@@ -66,6 +66,21 @@ describe("el color de cada persona", () => {
     expect(colorFor("me")).toBe(personPalette[0]);
   });
 
+  it("ninguna amistad recicla el color reservado para Tú", () => {
+    const people = [
+      { id: "me" },
+      ...Array.from({ length: personPalette.length + 2 }, (_, index) => ({
+        id: `f${index + 1}`,
+      })),
+    ];
+    const colorFor = buildColorFor(people);
+    const ownColor = colorFor("me");
+
+    people.slice(1).forEach(({ id }) => {
+      expect(colorFor(id)).not.toBe(ownColor);
+    });
+  });
+
   it("el color no depende de lo que estés mirando", () => {
     // Si el color saliera de la lista visible, esconder a Ana repintaría a
     // Luis y el conmutador dejaría de coincidir con la rejilla. Por eso se
