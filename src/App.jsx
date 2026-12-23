@@ -415,6 +415,11 @@ export default function App() {
     timeZone: displayTimeZone,
   });
 
+  const navigateFromFriends = (screenId) => {
+    setFriendsOpen(false);
+    setActive(screenId);
+  };
+
   return (
     <div
       className={theme === "dark" ? "dark" : ""}
@@ -454,8 +459,8 @@ export default function App() {
       {screen === "app" && (
         <div className={`${active === "calendar" ? "h-[100dvh] overflow-hidden" : "min-h-screen"} bg-[#F5F6F8] text-slate-950 dark:bg-[#090B10] dark:text-white`}>
           <AppNav
-            active={active}
-            setActive={setActive}
+            active={friendsOpen ? "compare" : active}
+            setActive={navigateFromFriends}
             desktop
             timeZonePreference={profile.displayTimeZone}
             baseIata={profile.base}
@@ -568,8 +573,8 @@ export default function App() {
             )}
           </main>
           <AppNav
-            active={active}
-            setActive={setActive}
+            active={friendsOpen ? "compare" : active}
+            setActive={navigateFromFriends}
             timeZonePreference={profile.displayTimeZone}
             baseIata={profile.base}
             baseTimeZone={baseTimeZone}
@@ -581,12 +586,12 @@ export default function App() {
         </div>
       )}
 
-      {/* Amigos se abre como un diálogo modal centrado en escritorio y a
-          pantalla completa en compacto. El calendario sigue debajo, sin que
-          el panel tenga que convertirse en una columna lateral. */}
+      {/* Amigos se abre como diálogo sobre la vista actual. En compacto el
+          panel reserva el espacio de la barra inferior para mantener visible
+          la navegación. */}
       {friendsOpen && (
         <div
-          className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/40 backdrop-blur-[2px] sm:items-center sm:p-4"
+          className="fixed inset-x-0 top-0 bottom-[calc(51px+max(8px,env(safe-area-inset-bottom)))] z-[80] flex items-end justify-center bg-slate-950/40 backdrop-blur-[2px] sm:items-center sm:p-4 lg:inset-0"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setFriendsOpen(false);
           }}
@@ -596,7 +601,7 @@ export default function App() {
             aria-modal="true"
             aria-label="Amigos"
             onMouseDown={(event) => event.stopPropagation()}
-            className="relative z-10 h-full max-h-[100dvh] w-full max-w-3xl overflow-y-auto bg-[#F5F6F8] shadow-2xl dark:bg-[#090B10] sm:h-[min(90dvh,900px)] sm:rounded-[24px]"
+            className="relative z-10 h-full max-h-full w-full max-w-3xl overflow-y-auto bg-[#F5F6F8] shadow-2xl dark:bg-[#090B10] sm:rounded-[24px] lg:h-[min(90dvh,900px)] lg:max-h-[min(90dvh,900px)]"
           >
             <FriendsPanel
               onFriendsChanged={refreshFriends}
