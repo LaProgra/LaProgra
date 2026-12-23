@@ -49,7 +49,10 @@ export function buildColorFor(people = []) {
   people
     .filter((person) => person.id !== "me")
     .forEach((person, posicion) => {
-      indice.set(person.id, (posicion + 1) % personPalette.length);
+      // El primer color queda reservado para «Tú»: las amistades no deben
+      // reciclarlo, aunque haya más personas que tonos disponibles.
+      const tonosParaAmistades = Math.max(1, personPalette.length - 1);
+      indice.set(person.id, (posicion % tonosParaAmistades) + 1);
     });
   return (id) => personPalette[indice.get(id) ?? 0];
 }

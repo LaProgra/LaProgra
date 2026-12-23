@@ -30,6 +30,7 @@ let React;
 let renderToStaticMarkup;
 let CalendarView;
 let FriendPicker;
+let buildColorFor;
 
 beforeAll(async () => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://test.supabase.co");
@@ -38,6 +39,7 @@ beforeAll(async () => {
   ({ renderToStaticMarkup } = await import("react-dom/server"));
   ({ CalendarView } = await import("../calendarView.jsx"));
   ({ FriendPicker } = await import("../friendPicker.jsx"));
+  ({ buildColorFor } = await import("../../../lib/matchPeople.js"));
 });
 
 const amistades = [
@@ -85,6 +87,55 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
     expect(html).toContain("col-span-2 row-start-2");
     expect(html).toContain("lg:order-2");
     expect(html).toContain("lg:order-3");
+  });
+
+  it("mantiene todos los eventos propios en un color distinto al de las amistades", () => {
+    const ownEvent = {
+      id: "own-1",
+      day: 5,
+      month: 12,
+      year: 2026,
+      label: "MIO",
+      type: "manual",
+    };
+    const ownEventTwo = {
+      id: "own-2",
+      day: 5,
+      month: 12,
+      year: 2026,
+      label: "MIO B",
+      type: "flight",
+    };
+    const friendEvent = {
+      id: "friend-1",
+      day: 5,
+      month: 12,
+      year: 2026,
+      label: "AMIGA",
+      type: "manual",
+    };
+    const html = calendario({
+      schedule: {
+        events: { 5: [ownEvent, ownEventTwo] },
+        period: { month: 12, year: 2026 },
+      },
+      friends: [amistades[0]],
+      friendIds: ["f1"],
+      matchUsers: [{ ...amistades[0], events: [friendEvent] }],
+      matchColorFor: buildColorFor([{ id: "me" }, ...amistades]),
+    });
+    const slabs = [...html.matchAll(/<button class="slab[^>]*>[\s\S]*?<\/button>/g)].map(
+      ([slab]) => slab,
+    );
+    const ownSlabs = slabs.filter((slab) => slab.includes("MIO"));
+    const friendSlab = slabs.find((slab) => slab.includes("AMIGA"));
+
+    expect(ownSlabs).toHaveLength(2);
+    ownSlabs.forEach((slab) => {
+      expect(slab).toContain("bg-sky-50");
+      expect(slab).not.toContain("bg-violet-50");
+    });
+    expect(friendSlab).toContain("bg-violet-50");
   });
 
   it("sin amistades elegidas no muestra un aviso ni activa coincidencias", () => {

@@ -397,6 +397,9 @@ export function CalendarView({
         if (!showRestDayEvents && event.type === "rest") return;
         const datedEvent = {
           ...event,
+          ...(hasSelectedFriends && matchColorFor
+            ? { calendarColor: matchColorFor("me") }
+            : {}),
           day: event.day || Number(sourceDay),
           month: event.month || schedulePeriod.month,
           year: event.year || schedulePeriod.year,

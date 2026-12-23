@@ -159,6 +159,9 @@ export function AppNav({
     return () => window.removeEventListener("calendar:times-visible", onTimes);
   }, []);
   useEffect(() => {
+    if (active !== "calendar") setCompactMenuOpen(false);
+  }, [active]);
+  useEffect(() => {
     if (!compactMenuOpen) return undefined;
     const previousOverflow = document.body.style.overflow;
     const closeOnEscape = (event) => {
@@ -329,9 +332,16 @@ export function AppNav({
         <div className="mx-auto grid max-w-md grid-cols-2 items-center">
           <button
             type="button"
-            onClick={() => setCompactMenuOpen((value) => !value)}
-            aria-label="Acciones del calendario"
-            aria-expanded={compactMenuOpen}
+            onClick={() => {
+              if (active !== "calendar") {
+                setCompactMenuOpen(false);
+                setActive("calendar");
+                return;
+              }
+              setCompactMenuOpen((value) => !value);
+            }}
+            aria-label={active === "calendar" ? "Acciones del calendario" : "Ir al calendario"}
+            aria-expanded={active === "calendar" && compactMenuOpen}
             className="grid h-11 w-11 place-items-center justify-self-start rounded-[14px] transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-white/[.07]"
           >
             <LaPrograMark compact />
@@ -359,7 +369,7 @@ export function AppNav({
           </div>
         </div>
       </nav>
-      {compactMenuOpen && <>
+      {compactMenuOpen && active === "calendar" && <>
         <button type="button" aria-label="Cerrar acciones" onClick={() => setCompactMenuOpen(false)} className="fixed inset-0 z-[90] bg-black/25 backdrop-blur-[1px] lg:hidden" />
         <section
           role="dialog"
@@ -367,39 +377,25 @@ export function AppNav({
           aria-label="Acciones y uso horario"
           className="fixed left-1/2 top-1/2 z-[91] max-h-[min(88dvh,44rem)] w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[22px] border border-black/[.08] bg-white p-3 shadow-2xl dark:border-white/[.1] dark:bg-[#181B20] lg:hidden"
         >
-          <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <button
-              type="button"
-              onClick={() => {
-                setCompactMenuOpen(false);
-                setActive("calendar");
-              }}
-              className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"
-            >
-              <CalendarDays size={19} />Calendario
-            </button>
+          <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
             <button type="button" onClick={() => runCalendarAction("create")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-[#176BFF] text-[11px] font-semibold text-white"><Plus size={19} />Crear</button>
             <button type="button" onClick={() => runCalendarAction("download")} className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 dark:bg-white/[.06] dark:text-slate-200"><Download size={19} />PDF</button>
-            {active === "calendar" && (
-              <button
-                type="button"
-                onClick={() => runCalendarAction("toggle-times")}
-                aria-pressed={timesVisible}
-                className={`flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] text-[11px] font-semibold transition ${timesVisible ? "bg-[#176BFF] text-white" : "bg-slate-50 text-slate-700 dark:bg-white/[.06] dark:text-slate-200"}`}
-              >
-                <Clock3 size={19} />Horarios
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => runCalendarAction("toggle-times")}
+              aria-pressed={timesVisible}
+              className={`flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] text-[11px] font-semibold transition ${timesVisible ? "bg-[#176BFF] text-white" : "bg-slate-50 text-slate-700 dark:bg-white/[.06] dark:text-slate-200"}`}
+            >
+              <Clock3 size={19} />Horarios
+            </button>
           </div>
-          {active === "calendar" && (
-            <TimeZoneSelector
-              timeZonePreference={timeZonePreference}
-              baseIata={baseIata}
-              baseTimeZone={baseTimeZone}
-              displayTimeZone={displayTimeZone}
-              onTimeZoneChange={onTimeZoneChange}
-            />
-          )}
+          <TimeZoneSelector
+            timeZonePreference={timeZonePreference}
+            baseIata={baseIata}
+            baseTimeZone={baseTimeZone}
+            displayTimeZone={displayTimeZone}
+            onTimeZoneChange={onTimeZoneChange}
+          />
         </section>
       </>}
 
