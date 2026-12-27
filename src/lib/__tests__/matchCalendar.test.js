@@ -61,6 +61,35 @@ describe("colocar coincidencias en el día", () => {
     expect(tramo.minutes).toBe(120);
   });
 
+  it.each([
+    ["flight", "2026-12-02T08:00:00Z", "2026-12-02T10:00:00Z"],
+    ["simulator", "2026-12-02T08:00:00Z", "2026-12-02T10:00:00Z"],
+  ])("coloca coincidencias %s sin `freeDays` en el calendario", (locationType, startedAt, endedAt) => {
+    const segmentos = buildMonthSegments(
+      [
+        grupo({
+          locationType,
+          matches: [
+            {
+              startedAt,
+              endedAt,
+              participants: [
+                { id: "me", username: "Tú" },
+                { id: "ana", username: "ana" },
+              ],
+            },
+          ],
+        }),
+      ],
+      { peopleCount: 2, timeZone: "Europe/Madrid" },
+    );
+    const [tramo] = segmentos.get("2026-12-02");
+    expect(tramo.kind).toBe(locationType);
+    expect(tramo.start).toBe(9 * 60);
+    expect(tramo.end).toBe(11 * 60);
+    expect(tramo.people).toHaveLength(2);
+  });
+
   it("un rato que cruza la medianoche aparece en los dos días", () => {
     // El caso del 1 al 2 de diciembre: 23:45 → 14:05.
     const segmentos = buildMonthSegments(

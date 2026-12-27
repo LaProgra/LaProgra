@@ -782,4 +782,99 @@ describe("agrupado de tarjetas", () => {
     expect(enVuelo[0].participants).toHaveLength(3);
     expect(groupFriendMatches(enVuelo)).toHaveLength(1);
   });
+
+  it("mantiene el vuelo compartido por una pareja si la tercera persona no coincide en horario", () => {
+    const eventoVuelo = (id, inicio, fin) => ({
+      id,
+      day: 12,
+      month: 12,
+      year: 2026,
+      label: "MAD-BCN",
+      flightNumber: "IB1000",
+      type: "duty",
+      startsAt: inicio,
+      endsAt: fin,
+      legs: [
+        {
+          sequence: 1,
+          flightNumber: "IB1000",
+          originIata: "MAD",
+          destinationIata: "BCN",
+          departureAt: inicio,
+          arrivalAt: fin,
+        },
+      ],
+    });
+    const matches = compareFriendSchedules(
+      [eventoVuelo("me", "2026-12-12T08:00:00Z", "2026-12-12T09:00:00Z")],
+      [
+        {
+          id: "f1",
+          username: "ana",
+          events: [eventoVuelo("ana", "2026-12-12T08:00:00Z", "2026-12-12T09:00:00Z")],
+        },
+        {
+          id: "f2",
+          username: "luis",
+          events: [eventoVuelo("luis", "2026-12-12T10:00:00Z", "2026-12-12T11:00:00Z")],
+        },
+      ],
+      PERIODO,
+    );
+    const enVuelo = deTipo(matches, "flight");
+    expect(enVuelo).toHaveLength(1);
+    expect(enVuelo[0].participants.map((person) => person.username)).toEqual(["Tú", "ana"]);
+  });
+
+  it("reconoce simuladores con misma identificación, descripción y horario", () => {
+    const miSimulador = {
+      id: "fila-propia",
+      type: "simulator",
+      label: "SIM 04",
+      desc: "A320 LPC",
+      startsAt: "2026-12-12T08:00:00Z",
+      endsAt: "2026-12-12T12:00:00Z",
+      day: 12,
+      month: 12,
+      year: 2026,
+    };
+    const simuladorAmigo = { ...miSimulador, id: "fila-amigo" };
+    const matches = compareFriendSchedules(
+      [miSimulador],
+      [{ id: "f1", username: "ana", events: [simuladorAmigo] }],
+      PERIODO,
+    );
+    const enSimulador = deTipo(matches, "simulator");
+    expect(enSimulador).toHaveLength(1);
+    expect(enSimulador[0].participants.map((person) => person.username)).toEqual(["Tú", "ana"]);
+    expect(groupFriendMatches(enSimulador)[0]).toMatchObject({
+      locationType: "simulator",
+      simulatorLabel: "SIM 04",
+    });
+  });
+
+  it("no confunde simuladores de distinta descripción u horario", () => {
+    const base = {
+      type: "simulator",
+      label: "SIM 04",
+      desc: "A320 LPC",
+      startsAt: "2026-12-12T08:00:00Z",
+      endsAt: "2026-12-12T12:00:00Z",
+      day: 12,
+      month: 12,
+      year: 2026,
+    };
+    const diferentes = [
+      { ...base, desc: "B737 OPC" },
+      { ...base, startsAt: "2026-12-12T09:00:00Z", endsAt: "2026-12-12T13:00:00Z" },
+    ];
+    diferentes.forEach((friendEvent) => {
+      const matches = compareFriendSchedules(
+        [base],
+        [{ id: "f1", username: "ana", events: [friendEvent] }],
+        PERIODO,
+      );
+      expect(deTipo(matches, "simulator")).toHaveLength(0);
+    });
+  });
 });

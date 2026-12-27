@@ -15,6 +15,10 @@ export const KIND_STYLES = {
     barra: "bg-violet-500",
     tono: "text-violet-600 dark:text-violet-300",
   },
+  simulator: {
+    barra: "bg-cyan-500",
+    tono: "text-cyan-700 dark:text-cyan-300",
+  },
   // Escala: rojo. Estar de paso en el mismo aeropuerto exige correr.
   airport: {
     barra: "bg-red-500",
@@ -43,6 +47,7 @@ const TONOS = {
   airport: { barra: "bg-red-500", texto: "text-red-700 dark:text-red-300" },
   city: { barra: "bg-slate-500", texto: "text-slate-700 dark:text-slate-300" },
   flight: { barra: "bg-violet-500", texto: "text-violet-700 dark:text-violet-300" },
+  simulator: { barra: "bg-cyan-500", texto: "text-cyan-700 dark:text-cyan-300" },
 };
 
 /**
@@ -162,6 +167,7 @@ export function MatchLegend({ kinds = [] }) {
   const presentes = new Set(kinds);
   const items = [
     ["flight", "En vuelo"],
+    ["simulator", "Mismo simulador"],
     ["airport", "Escala"],
     ["city", "En ciudad"],
     ["dayoff", "Día libre"],
