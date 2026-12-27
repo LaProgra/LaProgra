@@ -48,6 +48,12 @@ function periodLabel(period) {
     .replace(" de ", " ");
 }
 
+function shortPeriodLabel(period) {
+  return new Intl.DateTimeFormat("es-ES", { month: "short", year: "numeric" })
+    .format(new Date(period.year, period.month - 1, 1))
+    .replace(".", "");
+}
+
 // Un único Set vacío en todo el módulo: si se crea uno nuevo en la firma del
 // componente, cambia de identidad en cada render e invalida los useMemo.
 const EMPTY_REST_CODES = new Set();
@@ -520,30 +526,31 @@ export function SummaryView({
   };
   return (
     <div className="mx-auto max-w-[1200px] px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:pb-8">
-      <header className="flex flex-col gap-4 rounded-[20px] border border-black/[.06] bg-white p-4 dark:border-white/[.08] dark:bg-[#14171A] sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <div>
+      <header className="flex items-center justify-between gap-2 rounded-[20px] border border-black/[.06] bg-white p-3 dark:border-white/[.08] dark:bg-[#14171A] sm:px-5 sm:py-4">
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[.16em] text-slate-400">
             Estadísticas
           </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-[-0.04em] sm:text-3xl">
+          <h1 className="mt-1 whitespace-nowrap text-2xl font-semibold tracking-[-0.04em] sm:text-3xl">
             Resumen
           </h1>
         </div>
-        <div className="inline-flex w-fit items-center gap-1 self-start rounded-full border border-black/[.06] bg-slate-50 p-1 dark:border-white/[.08] dark:bg-white/[.04] sm:self-auto">
+        <div className="inline-flex shrink-0 items-center gap-1 rounded-full border border-black/[.06] bg-slate-50 p-1 dark:border-white/[.08] dark:bg-white/[.04]">
           <button
             onClick={() => moveMonth(-1)}
             aria-label="Mes anterior"
-            className="grid h-9 w-9 place-items-center rounded-full hover:bg-white dark:hover:bg-white/[.08]"
+            className="grid h-8 w-8 place-items-center rounded-full hover:bg-white dark:hover:bg-white/[.08] sm:h-9 sm:w-9"
           >
             <ChevronLeft size={19} />
           </button>
-          <h2 className="min-w-[150px] text-center text-sm font-semibold capitalize sm:text-base">
-            {periodLabel(period)}
+          <h2 className="min-w-[72px] text-center text-xs font-semibold capitalize sm:min-w-[150px] sm:text-base">
+            <span className="sm:hidden">{shortPeriodLabel(period)}</span>
+            <span className="hidden sm:inline">{periodLabel(period)}</span>
           </h2>
           <button
             onClick={() => moveMonth(1)}
             aria-label="Mes siguiente"
-            className="grid h-9 w-9 place-items-center rounded-full hover:bg-white dark:hover:bg-white/[.08]"
+            className="grid h-8 w-8 place-items-center rounded-full hover:bg-white dark:hover:bg-white/[.08] sm:h-9 sm:w-9"
           >
             <ChevronRight size={19} />
           </button>

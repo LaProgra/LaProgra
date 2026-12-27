@@ -303,7 +303,7 @@ export function ScheduleSettings({
           <div
             role="dialog"
             aria-modal="true"
-            className="fixed inset-x-5 top-1/2 z-50 mx-auto w-full max-w-md -translate-y-1/2 rounded-[22px] border border-black/[.08] bg-white p-6 shadow-2xl dark:border-white/[.08] dark:bg-[#181B20]"
+            className="fixed inset-x-4 top-1/2 z-50 mx-auto w-auto max-h-[calc(100dvh-2rem)] max-w-md -translate-y-1/2 overflow-y-auto rounded-[22px] border border-black/[.08] bg-white p-6 shadow-2xl dark:border-white/[.08] dark:bg-[#181B20]"
           >
             {!reimportDecision ? (
               <>
@@ -356,7 +356,7 @@ export function ScheduleSettings({
           <div
             role="dialog"
             aria-modal="true"
-            className="fixed inset-x-5 top-1/2 z-50 mx-auto w-full max-w-lg -translate-y-1/2 rounded-[22px] border border-black/[.08] bg-white p-6 shadow-2xl dark:border-white/[.08] dark:bg-[#181B20]"
+            className="fixed inset-x-4 top-1/2 z-50 mx-auto w-auto max-h-[calc(100dvh-2rem)] max-w-lg -translate-y-1/2 overflow-y-auto rounded-[22px] border border-black/[.08] bg-white p-6 shadow-2xl dark:border-white/[.08] dark:bg-[#181B20]"
           >
             <h2 className="text-xl font-semibold">Enlace actual utilizado</h2>
             <p className="mt-4 break-all rounded-[14px] border border-black/[.08] bg-slate-50 p-3 text-sm text-slate-700 dark:border-white/[.08] dark:bg-white/[.04] dark:text-slate-200">
@@ -380,7 +380,7 @@ export function ScheduleSettings({
           <div
             role="dialog"
             aria-modal="true"
-            className="fixed inset-x-5 top-1/2 z-50 mx-auto max-w-md -translate-y-1/2 rounded-[22px] border border-black/[.08] bg-white p-6 shadow-2xl dark:border-white/[.08] dark:bg-[#181B20]"
+            className="fixed inset-x-4 top-1/2 z-50 mx-auto w-auto max-h-[calc(100dvh-2rem)] max-w-md -translate-y-1/2 overflow-y-auto rounded-[22px] border border-black/[.08] bg-white p-6 shadow-2xl dark:border-white/[.08] dark:bg-[#181B20]"
           >
             <h2 className="text-xl font-semibold">
               ¿Borrar la programación de {formatSchedulePeriod(selectedSchedulePeriod)}?
