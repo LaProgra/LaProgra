@@ -138,6 +138,9 @@ describe("SummaryView", () => {
 
     // Con el bucle, esto superaba los 200 renders en medio segundo.
     expect(renders).toBeLessThan(10);
+    const header = contenedor.querySelector("header");
+    expect(header.className).toContain("justify-between");
+    expect(header.className).toContain("items-center");
     expect(contenedor.textContent).toContain("Pernoctas fuera de base");
     expect(contenedor.textContent).toContain("Pernocta más larga");
     await act(async () => {
