@@ -19,6 +19,7 @@ const TONOS = {
   airport: "bg-red-500/25 border-red-500",
   city: "bg-slate-500/20 border-slate-500",
   flight: "bg-violet-500/20 border-violet-500",
+  simulator: "bg-cyan-500/20 border-cyan-500",
 };
 
 const NOMBRES = {
@@ -27,6 +28,7 @@ const NOMBRES = {
   airport: "Escala",
   city: "En ciudad",
   flight: "Mismo vuelo",
+  simulator: "Mismo simulador",
 };
 
 /**

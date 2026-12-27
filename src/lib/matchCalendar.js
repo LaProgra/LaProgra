@@ -11,11 +11,13 @@
  * tramo.
  */
 
+import { getDateInTimeZone, zonedDateTimeToUtc } from "./timeZone";
+
 /** Minutos de un día. El eje de la barra. */
 export const DAY_MINUTES = 24 * 60;
 
 /** Cuántos tipos de coincidencia se pueden pintar en una casilla. */
-const TIPOS = ["freetime", "dayoff", "airport", "city", "flight"];
+const TIPOS = ["freetime", "dayoff", "airport", "city", "flight", "simulator"];
 
 /**
  * De qué tipo es un grupo, en el vocabulario del calendario.
@@ -25,6 +27,38 @@ const TIPOS = ["freetime", "dayoff", "airport", "city", "flight"];
  */
 function tipoDe(grupo) {
   return TIPOS.includes(grupo.locationType) ? grupo.locationType : "airport";
+}
+
+function partesDeIntervalo(startAt, endAt, timeZone) {
+  const partes = [];
+  let cursor = new Date(startAt).getTime();
+  const fin = new Date(endAt).getTime();
+  if (!Number.isFinite(cursor) || !Number.isFinite(fin) || fin <= cursor) return partes;
+
+  while (cursor < fin) {
+    const fecha = getDateInTimeZone(timeZone, cursor);
+    const siguiente = new Date(Date.UTC(fecha.year, fecha.month - 1, fecha.day + 1));
+    const medianoche = new Date(
+      zonedDateTimeToUtc(
+        {
+          year: siguiente.getUTCFullYear(),
+          month: siguiente.getUTCMonth() + 1,
+          day: siguiente.getUTCDate(),
+        },
+        "00:00",
+        timeZone,
+      ),
+    ).getTime();
+    const tramoFin = Math.min(fin, medianoche);
+    if (tramoFin <= cursor) break;
+    partes.push({
+      localDate: dayKeyOf(fecha.year, fecha.month, fecha.day),
+      startAt: new Date(cursor).toISOString(),
+      endAt: new Date(tramoFin).toISOString(),
+    });
+    cursor = tramoFin;
+  }
+  return partes;
 }
 
 /**
@@ -94,7 +128,12 @@ export function buildMonthSegments(grupos = [], options = {}) {
       people,
       intensity: Math.min(1, people.length / total),
       all: people.length >= total,
-      place: grupo.airportIata || grupo.city || grupo.flightNumber || null,
+      place:
+        grupo.airportIata ||
+        grupo.city ||
+        (kind === "flight" ? grupo.flightNumber : null) ||
+        (kind === "simulator" ? grupo.simulatorLabel : null) ||
+        null,
       locationType: grupo.locationType,
     };
 
@@ -119,11 +158,19 @@ export function buildMonthSegments(grupos = [], options = {}) {
         // El motor siempre rellena `freeDays` (el reparto del rato por día).
         // Un rato sin él no tiene día al que pertenecer: se ignora en vez de
         // adivinar cuál es.
-        const trozos = (match.freeDays || []).map((parte) => ({
-          date: parte.localDate,
-          startAt: parte.startAt,
-          endAt: parte.endAt,
-        }));
+        const trozos = (match.freeDays || []).length
+          ? match.freeDays.map((parte) => ({
+              date: parte.localDate,
+              startAt: parte.startAt,
+              endAt: parte.endAt,
+            }))
+          : ["flight", "simulator"].includes(kind)
+            ? partesDeIntervalo(match.startedAt, match.endedAt, timeZone).map((parte) => ({
+                date: parte.localDate,
+                startAt: parte.startAt,
+                endAt: parte.endAt,
+              }))
+            : [];
 
         trozos.forEach((trozo) => {
           if (!trozo.date || !trozo.startAt || !trozo.endAt) return;

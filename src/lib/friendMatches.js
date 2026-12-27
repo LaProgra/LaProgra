@@ -28,6 +28,7 @@ import { getDateInTimeZone, zonedDateTimeToUtc } from "./timeZone";
 /** Las categorías de coincidencia. La clave coincide con `locationType`. */
 export const MATCH_CATEGORIES = {
   flight: "En vuelo",
+  simulator: "Mismo simulador",
   airport: "Escala",
   city: "En ciudad",
   dayoff: "Día libre",
@@ -56,6 +57,34 @@ const normalizeIata = (value) => {
 
 const normalizeFlightNumber = (value) =>
   String(value || "").toUpperCase().replace(/\s/g, "");
+
+const normalizeEventText = (value) =>
+  String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleUpperCase("es")
+    .replace(/[^A-Z0-9]+/g, " ")
+    .trim();
+
+function isSimulatorEvent(event) {
+  return event?.type === "simulator" ||
+    /\b(?:SIM|SIMULADOR|SIMULATOR)\b/i.test(
+      `${event?.label || ""} ${event?.desc || event?.description || ""}`,
+    );
+}
+
+function simulatorIdentity(event) {
+  // No se compara `event.id`: en los calendarios sincronizados suele ser la
+  // PK local de la fila, distinta para cada persona. Sí se priorizan IDs de
+  // actividad explícitos y se valida también la descripción del evento.
+  const sharedId = event?.activityId || event?.eventId || event?.simulatorId || event?.uid;
+  const identifier = sharedId
+    ? `id:${normalizeEventText(sharedId)}`
+    : `label:${normalizeEventText(event?.label)}`;
+  const description = normalizeEventText(event?.desc || event?.description);
+  if (identifier === "label:" && !description) return "";
+  return `${identifier}|description:${description}`;
+}
 
 const cityKeyOf = (iata) =>
   (getAirportCity(iata) || "").trim().toLocaleLowerCase("es");
@@ -1051,35 +1080,105 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
 
   flightGroups.forEach((group) => {
     if (group.members.size < 2) return;
-    const members = [...group.members.values()];
-    const startAt = Math.max(...members.map(({ segment }) => segment.departureAt));
-    const endAt = Math.min(...members.map(({ segment }) => segment.arrivalAt));
-    if (endAt <= startAt) return;
     const route =
       group.origin && group.destination ? `${group.origin}-${group.destination}` : "";
-    matches.push({
-      type: "same_flight",
-      locationType: "flight",
-      confidence: CERTAIN_CONFIDENCE,
-      airportIata: null,
-      airportCity: null,
-      city: null,
-      flightNumber: group.number,
-      route,
-      startedAt: new Date(startAt).toISOString(),
-      endedAt: new Date(endAt).toISOString(),
-      distanceMinutes: Math.round((endAt - startAt) / 60000),
-      participants: members.map(({ user, segment, event }) => ({
-        id: user.id,
-        username: user.username,
-        role: "flight",
-        event,
-        at: new Date(startAt).toISOString(),
-        presenceStartedAt: new Date(segment.departureAt).toISOString(),
-        presenceEndedAt: new Date(segment.arrivalAt).toISOString(),
-        continuedIntoMatch: false,
+    const addFlightMatch = (members) => {
+      const startAt = Math.max(...members.map(({ segment }) => segment.departureAt));
+      const endAt = Math.min(...members.map(({ segment }) => segment.arrivalAt));
+      if (endAt <= startAt) return false;
+      matches.push({
+        type: "same_flight",
+        locationType: "flight",
+        confidence: CERTAIN_CONFIDENCE,
+        airportIata: null,
+        airportCity: null,
+        city: null,
         flightNumber: group.number,
         route,
+        localDate: (() => {
+          const date = getDateInTimeZone(timeZone, startAt);
+          return `${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`;
+        })(),
+        startedAt: new Date(startAt).toISOString(),
+        endedAt: new Date(endAt).toISOString(),
+        distanceMinutes: Math.round((endAt - startAt) / 60000),
+        participants: members.map(({ user, segment, event }) => ({
+          id: user.id,
+          username: user.username,
+          role: "flight",
+          event,
+          at: new Date(startAt).toISOString(),
+          presenceStartedAt: new Date(segment.departureAt).toISOString(),
+          presenceEndedAt: new Date(segment.arrivalAt).toISOString(),
+          continuedIntoMatch: false,
+          flightNumber: group.number,
+          route,
+        })),
+        users: members.map(({ user }) => user),
+        events: members.map(({ event }) => event),
+      });
+      return true;
+    };
+
+    const members = [...group.members.values()];
+    // Si no todas las personas tienen un tramo temporal común, conservar las
+    // coincidencias por parejas en vez de perderlas por una tercera persona.
+    if (addFlightMatch(members)) return;
+    for (let index = 0; index < members.length; index += 1) {
+      for (let next = index + 1; next < members.length; next += 1) {
+        addFlightMatch([members[index], members[next]]);
+      }
+    }
+  });
+
+  // ── Mismo simulador: mismo identificador o descripción y mismo horario ──
+  const simulatorGroups = new Map();
+  people.forEach(({ user }) => {
+    (user.events || []).forEach((event) => {
+      if (!isSimulatorEvent(event) || !event.startsAt || !event.endsAt) return;
+      const startAt = new Date(event.startsAt).getTime();
+      const endAt = new Date(event.endsAt).getTime();
+      if (!Number.isFinite(startAt) || !Number.isFinite(endAt) || endAt <= startAt) return;
+      if (endAt <= periodStart || startAt >= periodEnd) return;
+      const identity = simulatorIdentity(event);
+      if (!identity) return;
+      const key = `${identity}|${startAt}|${endAt}`;
+      if (!simulatorGroups.has(key)) {
+        simulatorGroups.set(key, { identity, startAt, endAt, members: new Map() });
+      }
+      simulatorGroups.get(key).members.set(user.id, { user, event });
+    });
+  });
+
+  simulatorGroups.forEach((group) => {
+    if (group.members.size < 2) return;
+    const members = [...group.members.values()];
+    const visibleStart = Math.max(group.startAt, periodStart);
+    const visibleEnd = Math.min(group.endAt, periodEnd);
+    if (visibleEnd <= visibleStart) return;
+    const simulatorLabel =
+      members[0].event.label || members[0].event.desc || members[0].event.description || "Simulador";
+    matches.push({
+      type: "same_simulator",
+      locationType: "simulator",
+      confidence: CERTAIN_CONFIDENCE,
+      simulatorLabel,
+      localDate: (() => {
+        const date = getDateInTimeZone(timeZone, visibleStart);
+        return `${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`;
+      })(),
+      startedAt: new Date(visibleStart).toISOString(),
+      endedAt: new Date(visibleEnd).toISOString(),
+      distanceMinutes: Math.round((group.endAt - group.startAt) / 60000),
+      participants: members.map(({ user, event }) => ({
+        id: user.id,
+        username: user.username,
+        role: "simulator",
+        event,
+        at: new Date(visibleStart).toISOString(),
+        presenceStartedAt: new Date(group.startAt).toISOString(),
+        presenceEndedAt: new Date(group.endAt).toISOString(),
+        continuedIntoMatch: false,
       })),
       users: members.map(({ user }) => user),
       events: members.map(({ event }) => event),
@@ -1144,10 +1243,12 @@ export function groupFriendMatches(matches) {
         : locationType === "city"
           ? match.city
           : locationType === "flight"
-            ? match.flightNumber
-            : locationType === "dayoff" || locationType === "freetime"
-              ? `day-${match.day}`
-              : "unknown";
+            ? `${match.flightNumber || ""}-${match.route || ""}`
+            : locationType === "simulator"
+              ? match.simulatorLabel || match.activityLabel || "simulator"
+              : locationType === "dayoff" || locationType === "freetime"
+                ? `day-${match.day}`
+                : "unknown";
     const date = match.localDate || match.startedAt.slice(0, 10);
     const key = `${date}|${locationType}|${place || "unknown"}`;
     if (!groups.has(key)) {
@@ -1160,6 +1261,7 @@ export function groupFriendMatches(matches) {
         city: match.city,
         flightNumber: match.flightNumber,
         route: match.route,
+        simulatorLabel: match.simulatorLabel || match.activityLabel,
         locationType,
         confidence: match.confidence,
         airports: match.airports,

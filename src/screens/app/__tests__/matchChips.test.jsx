@@ -67,6 +67,7 @@ describe("un color por tipo, y el mismo en todas partes", () => {
   it("cada tipo tiene su color, en la barra y en la leyenda", () => {
     const esperado = {
       flight: "violet",
+      simulator: "cyan",
       airport: "red",
       city: "slate",
       dayoff: "emerald",
