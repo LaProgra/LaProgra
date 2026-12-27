@@ -63,8 +63,10 @@ describe("SummaryView", () => {
   let createRoot;
   let contenedor;
   let root;
+  let originalMatchMedia;
 
   beforeEach(async () => {
+    originalMatchMedia = window.matchMedia;
     // Los módulos se cargan aquí: las coordenadas de los aeropuertos se
     // guardan en una variable de módulo, así que hay que empezar en limpio.
     ({ act } = await import("react"));
@@ -78,6 +80,8 @@ describe("SummaryView", () => {
   afterEach(() => {
     act(() => root.unmount());
     contenedor.remove();
+    if (originalMatchMedia === undefined) delete window.matchMedia;
+    else window.matchMedia = originalMatchMedia;
   });
 
   it("se asienta en unos pocos renders y pinta el mapa", async () => {
@@ -112,4 +116,73 @@ describe("SummaryView", () => {
     expect(renders).toBeLessThan(10);
     expect(contenedor.querySelector(".leaflet-container")).not.toBeNull();
   }, 15000);
+
+  it("abre la información en un modal compacto al pulsar la tarjeta", async () => {
+    const { SummaryView } = await import("../summaryView.jsx");
+    window.matchMedia = () => ({ matches: true });
+    await act(async () => {
+      root.render(
+        React.createElement(SummaryView, {
+          schedule,
+          schedulePeriod: { month: 9, year: 2026 },
+          timeZone: "Europe/Madrid",
+          profile: { base: "MAD" },
+          restCodes: new Set(),
+          onOpenFreeDays: () => {},
+          onPeriodChange: () => {},
+        }),
+      );
+    });
+
+    const card = contenedor.querySelector(
+      '[aria-label="Más información sobre Días libres"]',
+    );
+    expect(card.textContent).not.toContain("Sin vuelos, cursos ni guardias");
+    await act(async () => card.click());
+
+    const dialog = contenedor.querySelector(
+      '[role="dialog"][aria-labelledby="metric-info-title-free-days"]',
+    );
+    expect(dialog.textContent).toContain(
+      "Sin vuelos, cursos ni guardias; incluye vacaciones y descansos",
+    );
+    expect(document.body.style.overflow).toBe("hidden");
+
+    await act(async () => {
+      dialog
+        .querySelector('[aria-label="Cerrar información de Días libres"]')
+        .click();
+    });
+    expect(contenedor.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+  });
+
+  it("despliega la información dentro de la tarjeta en escritorio", async () => {
+    const { SummaryView } = await import("../summaryView.jsx");
+    window.matchMedia = () => ({ matches: false });
+    await act(async () => {
+      root.render(
+        React.createElement(SummaryView, {
+          schedule,
+          schedulePeriod: { month: 9, year: 2026 },
+          timeZone: "Europe/Madrid",
+          profile: { base: "MAD" },
+          restCodes: new Set(),
+          onOpenFreeDays: () => {},
+          onPeriodChange: () => {},
+        }),
+      );
+    });
+
+    const card = contenedor.querySelector(
+      '[aria-label="Más información sobre Madrugones"]',
+    );
+    await act(async () => card.click());
+
+    const disclosure = contenedor.querySelector("#metric-info-early-desktop");
+    expect(disclosure.className).toContain("lg:block");
+    expect(disclosure.textContent).toContain("Antes de 08:00");
+    expect(disclosure.className).toContain("hidden");
+    expect(document.body.style.overflow).toBe("");
+  });
 });

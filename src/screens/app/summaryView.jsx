@@ -10,6 +10,8 @@ import {
   Timer,
   ChevronLeft,
   ChevronRight,
+  Info,
+  X,
 } from "lucide-react";
 import { divIcon } from "leaflet";
 import {
@@ -180,41 +182,108 @@ function calculateSummary(
   };
 }
 
-function Metric({ icon: Icon, label, value, detail, onClick, actionLabel }) {
-  const contenido = (
+function Metric({
+  id,
+  icon: Icon,
+  label,
+  value,
+  detail,
+  actionLabel,
+  onAction,
+  expanded,
+  onToggle,
+}) {
+  const disclosureContent = (
     <>
-      <div className="flex items-center gap-2 text-slate-500">
-        <Icon size={17} />
-        <span className="text-xs font-semibold">{label}</span>
-      </div>
-      <p className="mt-3 text-2xl font-semibold tracking-[-0.04em]">{value}</p>
-      {detail && <p className="mt-1 text-xs text-slate-500">{detail}</p>}
-      {onClick && actionLabel && (
-        <span className="mt-2 inline-block text-xs font-semibold text-blue-600 dark:text-blue-400">
+      <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+        {detail}
+      </p>
+      {onAction && actionLabel && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="mt-3 inline-flex min-h-10 items-center rounded-xl px-3 text-sm font-semibold text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/30"
+        >
           {actionLabel} →
-        </span>
+        </button>
       )}
     </>
   );
 
-  // Sin onClick es una tarjeta informativa; con onClick, un botón. Se mantiene
-  // el mismo aspecto para que la rejilla no cambie.
-  if (!onClick) {
-    return (
-      <article className="h-full min-h-32 rounded-[18px] border border-black/[.06] bg-white p-4 dark:border-white/[.08] dark:bg-[#14171A]">
-        {contenido}
-      </article>
-    );
-  }
-
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="h-full min-h-32 rounded-[18px] border border-black/[.06] bg-white p-4 text-left transition hover:border-blue-300 hover:bg-blue-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/[.08] dark:bg-[#14171A] dark:hover:border-blue-800 dark:hover:bg-blue-950/20"
+    <article
+      className={`h-full min-h-32 overflow-hidden rounded-[18px] border border-black/[.06] bg-white dark:border-white/[.08] dark:bg-[#14171A] ${expanded ? "ring-1 ring-blue-300 dark:ring-blue-800" : ""}`}
     >
-      {contenido}
-    </button>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        aria-label={`Más información sobre ${label}`}
+        className="block min-h-32 w-full p-4 text-left transition hover:bg-blue-50/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 dark:hover:bg-blue-950/20"
+      >
+        <div className="flex items-center gap-2 text-slate-500">
+          <Icon size={17} />
+          <span className="text-xs font-semibold">{label}</span>
+          <Info
+            size={16}
+            aria-hidden="true"
+            className="ml-auto shrink-0 text-slate-400"
+          />
+        </div>
+        <p className="mt-3 text-2xl font-semibold tracking-[-0.04em]">
+          {value}
+        </p>
+      </button>
+      {expanded && (
+        <div
+          id={`metric-info-${id}-desktop`}
+          className="hidden border-t border-black/[.06] bg-slate-50/80 p-4 dark:border-white/[.08] dark:bg-white/[.03] lg:block"
+        >
+          {disclosureContent}
+        </div>
+      )}
+      {expanded && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-5 backdrop-blur-[2px] lg:hidden"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) onToggle();
+          }}
+        >
+          <section
+            id={`metric-info-${id}-compact`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`metric-info-title-${id}`}
+            onMouseDown={(event) => event.stopPropagation()}
+            className="max-h-[min(88dvh,36rem)] w-full max-w-md overflow-y-auto rounded-[22px] border border-black/[.08] bg-white p-5 shadow-2xl dark:border-white/[.1] dark:bg-[#181B20]"
+          >
+            <header className="mb-4 flex items-start justify-between gap-4">
+              <div className="flex items-center gap-2 text-slate-500">
+                <Icon size={18} />
+                <h2
+                  id={`metric-info-title-${id}`}
+                  className="text-sm font-semibold text-slate-800 dark:text-slate-100"
+                >
+                  {label}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={onToggle}
+                aria-label={`Cerrar información de ${label}`}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-black/[.06] dark:hover:bg-white/[.08]"
+              >
+                <X size={18} />
+              </button>
+            </header>
+            <p className="mb-3 text-3xl font-semibold tracking-[-0.04em]">
+              {value}
+            </p>
+            {disclosureContent}
+          </section>
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -349,6 +418,24 @@ export function SummaryView({
   // Las coordenadas llegan en un CSV aparte, la primera vez que se abre el
   // resumen. Hasta entonces el mapa aparece sin marcadores.
   const [mappedDestinations, setMappedDestinations] = useState([]);
+  const [openMetricId, setOpenMetricId] = useState(null);
+  useEffect(() => {
+    if (!openMetricId) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    const isCompact =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("(max-width: 1023px)").matches
+        : window.innerWidth < 1024;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setOpenMetricId(null);
+    };
+    if (isCompact) document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      if (isCompact) document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [openMetricId]);
   useEffect(() => {
     let cancelled = false;
     Promise.all(
@@ -382,6 +469,9 @@ export function SummaryView({
   const moveMonth = (offset) => {
     const next = new Date(period.year, period.month - 1 + offset, 1);
     onPeriodChange({ month: next.getMonth() + 1, year: next.getFullYear() });
+  };
+  const toggleMetric = (id) => {
+    setOpenMetricId((current) => (current === id ? null : id));
   };
   return (
     <div className="mx-auto max-w-[1200px] px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:pb-8">
@@ -431,43 +521,63 @@ export function SummaryView({
             className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4"
           >
             <Metric
+              id="hours"
               icon={Clock3}
               label="Horas"
               value={formatHours(summary.totalHours)}
+              detail="Total de horas de vuelo acumuladas en este periodo."
+              expanded={openMetricId === "hours"}
+              onToggle={() => toggleMetric("hours")}
             />
             <Metric
+              id="free-days"
               icon={CalendarCheck2}
               label="Días libres"
               value={summary.freeDays}
               detail="Sin vuelos, cursos ni guardias; incluye vacaciones y descansos"
-              onClick={onOpenFreeDays}
               actionLabel="Ver el detalle"
+              onAction={onOpenFreeDays}
+              expanded={openMetricId === "free-days"}
+              onToggle={() => toggleMetric("free-days")}
             />
             <Metric
+              id="flights"
               icon={Plane}
               label="Vuelos"
               value={summary.flights.length}
               detail={`${summary.routes.size} rutas distintas`}
+              expanded={openMetricId === "flights"}
+              onToggle={() => toggleMetric("flights")}
             />
             <Metric
+              id="early"
               icon={AlarmClock}
               label="Madrugones"
               value={summary.early}
               detail="Antes de 08:00"
+              expanded={openMetricId === "early"}
+              onToggle={() => toggleMetric("early")}
             />
             <Metric
+              id="late"
               icon={Moon}
               label="Llegadas tarde"
               value={summary.late}
               detail="Después de las 23:00 o de madrugada"
+              expanded={openMetricId === "late"}
+              onToggle={() => toggleMetric("late")}
             />
             <Metric
+              id="longest-flight"
               icon={Timer}
               label="Vuelo más largo"
               value={formatHours(summary.longest)}
               detail={`Media: ${formatHours(average)}`}
+              expanded={openMetricId === "longest-flight"}
+              onToggle={() => toggleMetric("longest-flight")}
             />
             <Metric
+              id="longest-layover"
               icon={Route}
               label="Escala más larga"
               value={
@@ -480,6 +590,8 @@ export function SummaryView({
                   ? `${summary.longestLayover.airport} · ${summary.longestLayover.day} ${shortMonth(summary.longestLayover.month)}`
                   : "Sin escalas"
               }
+              expanded={openMetricId === "longest-layover"}
+              onToggle={() => toggleMetric("longest-layover")}
             />
           </section>
           <section className="mt-5">
