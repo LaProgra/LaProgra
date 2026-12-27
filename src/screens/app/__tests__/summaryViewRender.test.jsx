@@ -55,6 +55,30 @@ const schedule = {
       endsAt: "2026-09-02T08:00:00Z",
     },
   ],
+  3: [
+    {
+      day: 3,
+      month: 9,
+      year: 2026,
+      type: "duty",
+      label: "MAD-CDG",
+      flightNumber: "IB3162",
+      startsAt: "2026-09-03T06:00:00Z",
+      endsAt: "2026-09-03T08:00:00Z",
+    },
+  ],
+  4: [
+    {
+      day: 4,
+      month: 9,
+      year: 2026,
+      type: "duty",
+      label: "ORY-MAD",
+      flightNumber: "IB3163",
+      startsAt: "2026-09-04T08:00:00Z",
+      endsAt: "2026-09-04T10:00:00Z",
+    },
+  ],
 };
 
 describe("SummaryView", () => {
@@ -116,6 +140,12 @@ describe("SummaryView", () => {
     expect(renders).toBeLessThan(10);
     expect(contenedor.textContent).toContain("Pernoctas fuera de base");
     expect(contenedor.textContent).toContain("Pernocta más larga");
+    await act(async () => {
+      contenedor
+        .querySelector('[aria-label="Más información sobre Pernoctas fuera de base"]')
+        .click();
+    });
+    expect(contenedor.textContent).toContain("CDG → ORY");
     expect(contenedor.textContent).not.toContain("Escala más larga");
     expect(contenedor.querySelector(".leaflet-container")).not.toBeNull();
   }, 15000);
@@ -160,7 +190,7 @@ describe("SummaryView", () => {
     expect(document.body.style.overflow).toBe("");
   });
 
-  it("excluye los simuladores del total de horas, incluidos los códigos importados", async () => {
+  it("suma solo horas de eventos con tramos reales de vuelo", async () => {
     const { calculateSummary } = await import("../summaryView.jsx");
     const summary = calculateSummary(
       {
@@ -170,14 +200,26 @@ describe("SummaryView", () => {
             month: 9,
             year: 2026,
             type: "duty",
+            label: "MAD-BCN",
+            flightNumber: "IB100",
             startsAt: "2026-09-01T06:00:00Z",
             endsAt: "2026-09-01T08:00:00Z",
+            legs: [
+              {
+                sequence: 1,
+                originIata: "MAD",
+                destinationIata: "BCN",
+                departureAt: "2026-09-01T06:00:00Z",
+                arrivalAt: "2026-09-01T08:00:00Z",
+              },
+            ],
           },
           {
             day: 1,
             month: 9,
             year: 2026,
-            type: "simulator",
+            type: "duty",
+            label: "XQ",
             startsAt: "2026-09-01T09:00:00Z",
             endsAt: "2026-09-01T13:00:00Z",
           },
@@ -206,8 +248,9 @@ describe("SummaryView", () => {
       "MAD",
     );
 
-    expect(summary.totalHours).toBe(3);
-    // El simulador sigue marcando el día 1 como trabajado para los días libres.
+    expect(summary.totalHours).toBe(2);
+    expect(summary.longest).toBe(2);
+    // Las otras actividades siguen marcando el día 1 como trabajado para los días libres.
     expect(summary.freeDays).toBe(29);
   });
 
@@ -246,6 +289,12 @@ describe("SummaryView", () => {
         6: [
           flight("6", "LHR", "MAD", "2026-09-06T09:00:00Z", "2026-09-06T11:00:00Z"),
         ],
+        7: [
+          flight("7", "MAD", "CDG", "2026-09-07T06:00:00Z", "2026-09-07T08:00:00Z"),
+        ],
+        8: [
+          flight("8", "ORY", "MAD", "2026-09-08T08:00:00Z", "2026-09-08T10:00:00Z"),
+        ],
       },
       { month: 9, year: 2026 },
       "Europe/Madrid",
@@ -256,8 +305,9 @@ describe("SummaryView", () => {
       airport: "LHR",
       hours: 49,
     });
-    // Una noche en Barcelona y dos en Londres.
-    expect(summary.totalPernoctas).toBe(3);
+    // Una noche en Barcelona, dos en Londres y una en París entre CDG y ORY.
+    expect(summary.totalPernoctas).toBe(4);
+    expect(summary.pernoctaIatas).toContain("CDG → ORY");
   });
 
   it("no cuenta una espera diurna fuera de base como pernocta", async () => {
