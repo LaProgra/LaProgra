@@ -51,12 +51,6 @@ function periodLabel(period) {
 // Un único Set vacío en todo el módulo: si se crea uno nuevo en la firma del
 // componente, cambia de identidad en cada render e invalida los useMemo.
 const EMPTY_REST_CODES = new Set();
-const SIMULATOR_ACTIVITY_CODES = new Set(["SIM", "SIMR", "EVAL"]);
-
-function isSimulatorEvent(event) {
-  const code = String(event?.label || "").trim().toUpperCase();
-  return event?.type === "simulator" || SIMULATOR_ACTIVITY_CODES.has(code);
-}
 
 // Compara los destinos ya pintados con los recién calculados, para no guardar
 // un array equivalente y encadenar renders sin motivo.
@@ -128,30 +122,42 @@ export function calculateSummary(
     rankedAirports[0]?.[0] === base && rankedAirports.length > 1;
   const topAirport = skippedBaseAirport ? rankedAirports[1] : rankedAirports[0];
   const top = (map) => [...map.entries()].sort((a, b) => b[1] - a[1])[0];
-  const durations = timed.map((event) => ({
-    event,
-    hours: Math.max(
-      0,
-      (new Date(event.endsAt) - new Date(event.startsAt)) / HOUR,
-    ),
-  }));
-  // Pernocta: la llegada de un tramo coincide con la salida del siguiente,
-  // en un aeropuerto distinto de la base, y el descanso pasa a otro día local.
-  // Se usa la zona del aeropuerto donde se duerme; una noche en la base no
-  // cuenta como pernocta, y una estancia fuera de base puede durar más de 24 h.
+  // Las horas y duraciones se derivan solo de tramos reales de vuelo. Así no
+  // dependemos de que cada aerolínea etiquete los simuladores de forma igual.
+  const flightDurations = flights.map(
+    (flight) => (flight.arrivalAt - flight.departureAt) / HOUR,
+  );
+  const totalHours = flightDurations.reduce((sum, hours) => sum + hours, 0);
+  const longestFlight = flightDurations.reduce(
+    (longest, hours) => Math.max(longest, hours),
+    0,
+  );
+  // Pernocta: la llegada y la salida siguiente coinciden en aeropuerto o
+  // ciudad, la estancia cruza al menos una noche local y es fuera de la base.
+  // Se usa la zona del aeropuerto de llegada para detectar los cambios de día.
   const sortedFlights = [...flights].sort(
     (left, right) => left.departureAt - right.departureAt,
   );
   const pernoctas = sortedFlights.slice(0, -1).flatMap((flight, index) => {
     const nextFlight = sortedFlights[index + 1];
     const airport = String(flight.destinationIata || "").toUpperCase();
-    if (
-      !airport ||
-      airport !== String(nextFlight.originIata || "").toUpperCase()
-    ) {
-      return [];
-    }
-    if (!base || airport === base) return [];
+    const nextAirport = String(nextFlight.originIata || "").toUpperCase();
+    if (!airport || !nextAirport) return [];
+    const city = getAirportCity(airport);
+    const nextCity = getAirportCity(nextAirport);
+    const sameCity =
+      city &&
+      nextCity &&
+      city.trim().toLocaleLowerCase() === nextCity.trim().toLocaleLowerCase();
+    if (airport !== nextAirport && !sameCity) return [];
+    if (!base) return [];
+    const baseCity = getAirportCity(base);
+    const isBaseCity =
+      airport === base ||
+      (city &&
+        baseCity &&
+        city.trim().toLocaleLowerCase() === baseCity.trim().toLocaleLowerCase());
+    if (isBaseCity) return [];
     const hours = (nextFlight.departureAt - flight.arrivalAt) / HOUR;
     if (hours <= 0) return [];
     const localTimeZone = getAirportTimeZone(airport) || timeZone;
@@ -175,6 +181,8 @@ export function calculateSummary(
         hours,
         nights,
         airport,
+        city: city || airport,
+        iata: airport === nextAirport ? airport : `${airport} → ${nextAirport}`,
         day: arrivalDate.day,
         month: arrivalDate.month,
         year: arrivalDate.year,
@@ -189,9 +197,7 @@ export function calculateSummary(
     (sum, pernocta) => sum + pernocta.nights,
     0,
   );
-  const totalHours = durations
-    .filter(({ event }) => !isSimulatorEvent(event))
-    .reduce((sum, item) => sum + item.hours, 0);
+  const pernoctaIatas = [...new Set(pernoctas.map((pernocta) => pernocta.iata))];
   // Solo vuelos y antes de las 08:00. La regla vive en scheduleMetrics, junto
   // a la de las llegadas tarde.
   const early = countEarlyDepartures(events, timeZone);
@@ -214,9 +220,10 @@ export function calculateSummary(
     early,
     late,
     freeDays,
-    longest: durations.sort((a, b) => b.hours - a.hours)[0]?.hours || 0,
+    longest: longestFlight,
     longestPernocta,
     totalPernoctas,
+    pernoctaIatas,
   };
 }
 
@@ -429,8 +436,8 @@ export function SummaryView({
       ),
     [schedule, period, timeZone, profile?.base, restCodes],
   );
-  const average = summary.timed.length
-    ? summary.totalHours / summary.timed.length
+  const average = summary.flights.length
+    ? summary.totalHours / summary.flights.length
     : 0;
   const formatHours = (value) => {
     const totalMinutes = Math.round(value * 60);
@@ -619,7 +626,11 @@ export function SummaryView({
               icon={MapPin}
               label="Pernoctas fuera de base"
               value={summary.totalPernoctas}
-              detail="Noches pasadas en aeropuertos distintos de la base"
+              detail={
+                summary.pernoctaIatas.length
+                  ? summary.pernoctaIatas.join(" · ")
+                  : "Sin pernoctas fuera de la base"
+              }
               expanded={openMetricId === "total-pernoctas"}
               onToggle={() => toggleMetric("total-pernoctas")}
             />
@@ -634,7 +645,7 @@ export function SummaryView({
               }
               detail={
                 summary.longestPernocta
-                  ? `${summary.longestPernocta.airport} · noche del ${summary.longestPernocta.day} ${shortMonth(summary.longestPernocta.month)}`
+                  ? `${summary.longestPernocta.city} · ${summary.longestPernocta.iata} · noche del ${summary.longestPernocta.day} ${shortMonth(summary.longestPernocta.month)}`
                   : "Sin pernoctas fuera de la base"
               }
               expanded={openMetricId === "longest-pernocta"}
