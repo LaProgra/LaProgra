@@ -459,6 +459,11 @@ export function createSwiftairParser(context) {
 
       const summary = properties.SUMMARY?.value.trim() || "";
       const description = properties.DESCRIPTION?.value || "";
+      // Swiftair usa el identificador N para una reserva de posicionamiento:
+      // es un evento interno de la compañía, sin información útil ni accionable
+      // para el usuario. Se omite antes de crear el evento y de calcular el
+      // periodo, pero se conservan las demás reservas.
+      if (normalizeToken(summary) === "N") return;
       const classified = classifySwiftairEvent(summary);
 
       let flightTimes = null;
