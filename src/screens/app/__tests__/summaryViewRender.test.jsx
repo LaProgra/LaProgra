@@ -114,6 +114,7 @@ describe("SummaryView", () => {
 
     // Con el bucle, esto superaba los 200 renders en medio segundo.
     expect(renders).toBeLessThan(10);
+    expect(contenedor.textContent).toContain("Pernoctas fuera de base");
     expect(contenedor.textContent).toContain("Pernocta más larga");
     expect(contenedor.textContent).not.toContain("Escala más larga");
     expect(contenedor.querySelector(".leaflet-container")).not.toBeNull();
@@ -242,8 +243,8 @@ describe("SummaryView", () => {
         4: [
           flight("4", "MAD", "LHR", "2026-09-04T06:00:00Z", "2026-09-04T08:00:00Z"),
         ],
-        5: [
-          flight("5", "LHR", "MAD", "2026-09-05T09:00:00Z", "2026-09-05T11:00:00Z"),
+        6: [
+          flight("6", "LHR", "MAD", "2026-09-06T09:00:00Z", "2026-09-06T11:00:00Z"),
         ],
       },
       { month: 9, year: 2026 },
@@ -253,8 +254,10 @@ describe("SummaryView", () => {
 
     expect(summary.longestPernocta).toMatchObject({
       airport: "LHR",
-      hours: 25,
+      hours: 49,
     });
+    // Una noche en Barcelona y dos en Londres.
+    expect(summary.totalPernoctas).toBe(3);
   });
 
   it("no cuenta una espera diurna fuera de base como pernocta", async () => {

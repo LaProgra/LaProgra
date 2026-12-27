@@ -145,25 +145,35 @@ export function calculateSummary(
   const pernoctas = sortedFlights.slice(0, -1).flatMap((flight, index) => {
     const nextFlight = sortedFlights[index + 1];
     const airport = String(flight.destinationIata || "").toUpperCase();
-    if (!airport || airport !== String(nextFlight.originIata || "").toUpperCase()) {
+    if (
+      !airport ||
+      airport !== String(nextFlight.originIata || "").toUpperCase()
+    ) {
       return [];
     }
-    if (base && airport === base) return [];
+    if (!base || airport === base) return [];
     const hours = (nextFlight.departureAt - flight.arrivalAt) / HOUR;
     if (hours <= 0) return [];
     const localTimeZone = getAirportTimeZone(airport) || timeZone;
     const arrivalDate = getDateInTimeZone(localTimeZone, flight.arrivalAt);
     const departureDate = getDateInTimeZone(localTimeZone, nextFlight.departureAt);
-    if (
-      arrivalDate.year === departureDate.year &&
-      arrivalDate.month === departureDate.month &&
-      arrivalDate.day === departureDate.day
-    ) {
-      return [];
-    }
+    const arrivalLocalDay = Date.UTC(
+      arrivalDate.year,
+      arrivalDate.month - 1,
+      arrivalDate.day,
+    );
+    const departureLocalDay = Date.UTC(
+      departureDate.year,
+      departureDate.month - 1,
+      departureDate.day,
+    );
+    const nights =
+      (departureLocalDay - arrivalLocalDay) / (24 * 60 * 60 * 1000);
+    if (nights <= 0) return [];
     return [
       {
         hours,
+        nights,
         airport,
         day: arrivalDate.day,
         month: arrivalDate.month,
@@ -175,6 +185,10 @@ export function calculateSummary(
   const longestPernocta = pernoctas.sort(
     (left, right) => right.hours - left.hours,
   )[0];
+  const totalPernoctas = pernoctas.reduce(
+    (sum, pernocta) => sum + pernocta.nights,
+    0,
+  );
   const totalHours = durations
     .filter(({ event }) => !isSimulatorEvent(event))
     .reduce((sum, item) => sum + item.hours, 0);
@@ -202,6 +216,7 @@ export function calculateSummary(
     freeDays,
     longest: durations.sort((a, b) => b.hours - a.hours)[0]?.hours || 0,
     longestPernocta,
+    totalPernoctas,
   };
 }
 
@@ -598,6 +613,15 @@ export function SummaryView({
               detail={`Media: ${formatHours(average)}`}
               expanded={openMetricId === "longest-flight"}
               onToggle={() => toggleMetric("longest-flight")}
+            />
+            <Metric
+              id="total-pernoctas"
+              icon={MapPin}
+              label="Pernoctas fuera de base"
+              value={summary.totalPernoctas}
+              detail="Noches pasadas en aeropuertos distintos de la base"
+              expanded={openMetricId === "total-pernoctas"}
+              onToggle={() => toggleMetric("total-pernoctas")}
             />
             <Metric
               id="longest-pernocta"
