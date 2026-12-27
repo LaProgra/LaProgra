@@ -6,7 +6,7 @@ import {
   MapPin,
   Moon,
   Plane,
-  Route,
+  BedDouble,
   Timer,
   ChevronLeft,
   ChevronRight,
@@ -28,7 +28,11 @@ import {
   getEventDisplayDate,
   formatEventTime,
 } from "../../lib/timeZone";
-import { getAirportCity, getAirportCoordinates } from "../../lib/airports";
+import {
+  getAirportCity,
+  getAirportCoordinates,
+  getAirportTimeZone,
+} from "../../lib/airports";
 import { countFreeDays } from "../../lib/scheduleAnalysis";
 import {
   countEarlyDepartures,
@@ -47,6 +51,12 @@ function periodLabel(period) {
 // Un único Set vacío en todo el módulo: si se crea uno nuevo en la firma del
 // componente, cambia de identidad en cada render e invalida los useMemo.
 const EMPTY_REST_CODES = new Set();
+const SIMULATOR_ACTIVITY_CODES = new Set(["SIM", "SIMR", "EVAL"]);
+
+function isSimulatorEvent(event) {
+  const code = String(event?.label || "").trim().toUpperCase();
+  return event?.type === "simulator" || SIMULATOR_ACTIVITY_CODES.has(code);
+}
 
 // Compara los destinos ya pintados con los recién calculados, para no guardar
 // un array equivalente y encadenar renders sin motivo.
@@ -64,7 +74,7 @@ function iguales(anteriores, siguientes) {
   });
 }
 
-function calculateSummary(
+export function calculateSummary(
   schedule,
   period,
   timeZone,
@@ -125,36 +135,49 @@ function calculateSummary(
       (new Date(event.endsAt) - new Date(event.startsAt)) / HOUR,
     ),
   }));
-  // Escalas: el destino de un tramo coincide con el origen del siguiente.
-  // Ahora se comparan tramos, no etiquetas: un evento con dos piernas
-  // (MAD-BCN-MAD) también puede producir una escala, y antes se perdía.
+  // Pernocta: la llegada de un tramo coincide con la salida del siguiente,
+  // en un aeropuerto distinto de la base, y el descanso pasa a otro día local.
+  // Se usa la zona del aeropuerto donde se duerme; una noche en la base no
+  // cuenta como pernocta, y una estancia fuera de base puede durar más de 24 h.
   const sortedFlights = [...flights].sort(
     (left, right) => left.departureAt - right.departureAt,
   );
-  const layovers = sortedFlights.slice(0, -1).flatMap((flight, index) => {
+  const pernoctas = sortedFlights.slice(0, -1).flatMap((flight, index) => {
     const nextFlight = sortedFlights[index + 1];
-    const airport = flight.destinationIata;
-    if (!airport || airport !== nextFlight.originIata) return [];
+    const airport = String(flight.destinationIata || "").toUpperCase();
+    if (!airport || airport !== String(nextFlight.originIata || "").toUpperCase()) {
+      return [];
+    }
+    if (base && airport === base) return [];
     const hours = (nextFlight.departureAt - flight.arrivalAt) / HOUR;
-    if (hours <= 0 || hours > 24) return [];
-    const date = getDateInTimeZone(
-      timeZone,
-      new Date(flight.arrivalAt).toISOString(),
-    );
+    if (hours <= 0) return [];
+    const localTimeZone = getAirportTimeZone(airport) || timeZone;
+    const arrivalDate = getDateInTimeZone(localTimeZone, flight.arrivalAt);
+    const departureDate = getDateInTimeZone(localTimeZone, nextFlight.departureAt);
+    if (
+      arrivalDate.year === departureDate.year &&
+      arrivalDate.month === departureDate.month &&
+      arrivalDate.day === departureDate.day
+    ) {
+      return [];
+    }
     return [
       {
         hours,
         airport,
-        day: date?.day,
-        month: date?.month,
+        day: arrivalDate.day,
+        month: arrivalDate.month,
+        year: arrivalDate.year,
       },
     ];
   });
 
-  const longestLayover = layovers.sort(
+  const longestPernocta = pernoctas.sort(
     (left, right) => right.hours - left.hours,
   )[0];
-  const totalHours = durations.reduce((sum, item) => sum + item.hours, 0);
+  const totalHours = durations
+    .filter(({ event }) => !isSimulatorEvent(event))
+    .reduce((sum, item) => sum + item.hours, 0);
   // Solo vuelos y antes de las 08:00. La regla vive en scheduleMetrics, junto
   // a la de las llegadas tarde.
   const early = countEarlyDepartures(events, timeZone);
@@ -178,7 +201,7 @@ function calculateSummary(
     late,
     freeDays,
     longest: durations.sort((a, b) => b.hours - a.hours)[0]?.hours || 0,
-    longestLayover,
+    longestPernocta,
   };
 }
 
@@ -577,21 +600,21 @@ export function SummaryView({
               onToggle={() => toggleMetric("longest-flight")}
             />
             <Metric
-              id="longest-layover"
-              icon={Route}
-              label="Escala más larga"
+              id="longest-pernocta"
+              icon={BedDouble}
+              label="Pernocta más larga"
               value={
-                summary.longestLayover
-                  ? formatHours(summary.longestLayover.hours)
+                summary.longestPernocta
+                  ? formatHours(summary.longestPernocta.hours)
                   : "00:00"
               }
               detail={
-                summary.longestLayover
-                  ? `${summary.longestLayover.airport} · ${summary.longestLayover.day} ${shortMonth(summary.longestLayover.month)}`
-                  : "Sin escalas"
+                summary.longestPernocta
+                  ? `${summary.longestPernocta.airport} · noche del ${summary.longestPernocta.day} ${shortMonth(summary.longestPernocta.month)}`
+                  : "Sin pernoctas fuera de la base"
               }
-              expanded={openMetricId === "longest-layover"}
-              onToggle={() => toggleMetric("longest-layover")}
+              expanded={openMetricId === "longest-pernocta"}
+              onToggle={() => toggleMetric("longest-pernocta")}
             />
           </section>
           <section className="mt-5">

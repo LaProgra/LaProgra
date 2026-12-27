@@ -114,6 +114,8 @@ describe("SummaryView", () => {
 
     // Con el bucle, esto superaba los 200 renders en medio segundo.
     expect(renders).toBeLessThan(10);
+    expect(contenedor.textContent).toContain("Pernocta más larga");
+    expect(contenedor.textContent).not.toContain("Escala más larga");
     expect(contenedor.querySelector(".leaflet-container")).not.toBeNull();
   }, 15000);
 
@@ -155,6 +157,140 @@ describe("SummaryView", () => {
     });
     expect(contenedor.querySelector('[role="dialog"]')).toBeNull();
     expect(document.body.style.overflow).toBe("");
+  });
+
+  it("excluye los simuladores del total de horas, incluidos los códigos importados", async () => {
+    const { calculateSummary } = await import("../summaryView.jsx");
+    const summary = calculateSummary(
+      {
+        1: [
+          {
+            day: 1,
+            month: 9,
+            year: 2026,
+            type: "duty",
+            startsAt: "2026-09-01T06:00:00Z",
+            endsAt: "2026-09-01T08:00:00Z",
+          },
+          {
+            day: 1,
+            month: 9,
+            year: 2026,
+            type: "simulator",
+            startsAt: "2026-09-01T09:00:00Z",
+            endsAt: "2026-09-01T13:00:00Z",
+          },
+          {
+            day: 1,
+            month: 9,
+            year: 2026,
+            type: "training",
+            label: "SIMR",
+            startsAt: "2026-09-01T13:00:00Z",
+            endsAt: "2026-09-01T15:00:00Z",
+          },
+          {
+            day: 1,
+            month: 9,
+            year: 2026,
+            type: "training",
+            label: "ART",
+            startsAt: "2026-09-01T15:00:00Z",
+            endsAt: "2026-09-01T16:00:00Z",
+          },
+        ],
+      },
+      { month: 9, year: 2026 },
+      "Europe/Madrid",
+      "MAD",
+    );
+
+    expect(summary.totalHours).toBe(3);
+    // El simulador sigue marcando el día 1 como trabajado para los días libres.
+    expect(summary.freeDays).toBe(29);
+  });
+
+  it("calcula la pernocta más larga solo fuera de base y atravesando una noche local", async () => {
+    const { calculateSummary } = await import("../summaryView.jsx");
+    const flight = (day, origin, destination, departureAt, arrivalAt) => ({
+      day,
+      month: 9,
+      year: 2026,
+      type: "duty",
+      label: `${origin}-${destination}`,
+      flightNumber: "IB100",
+      startsAt: departureAt,
+      endsAt: arrivalAt,
+      legs: [
+        {
+          sequence: 1,
+          originIata: origin,
+          destinationIata: destination,
+          departureAt,
+          arrivalAt,
+        },
+      ],
+    });
+    const summary = calculateSummary(
+      {
+        1: [
+          flight("1", "MAD", "BCN", "2026-09-01T06:00:00Z", "2026-09-01T08:00:00Z"),
+        ],
+        2: [
+          flight("2", "BCN", "MAD", "2026-09-02T08:00:00Z", "2026-09-02T10:00:00Z"),
+        ],
+        4: [
+          flight("4", "MAD", "LHR", "2026-09-04T06:00:00Z", "2026-09-04T08:00:00Z"),
+        ],
+        5: [
+          flight("5", "LHR", "MAD", "2026-09-05T09:00:00Z", "2026-09-05T11:00:00Z"),
+        ],
+      },
+      { month: 9, year: 2026 },
+      "Europe/Madrid",
+      "MAD",
+    );
+
+    expect(summary.longestPernocta).toMatchObject({
+      airport: "LHR",
+      hours: 25,
+    });
+  });
+
+  it("no cuenta una espera diurna fuera de base como pernocta", async () => {
+    const { calculateSummary } = await import("../summaryView.jsx");
+    const flight = (day, origin, destination, departureAt, arrivalAt) => ({
+      day,
+      month: 9,
+      year: 2026,
+      type: "duty",
+      label: `${origin}-${destination}`,
+      flightNumber: "IB100",
+      startsAt: departureAt,
+      endsAt: arrivalAt,
+      legs: [
+        {
+          sequence: 1,
+          originIata: origin,
+          destinationIata: destination,
+          departureAt,
+          arrivalAt,
+        },
+      ],
+    });
+    const summary = calculateSummary(
+      {
+        1: [
+          flight("1", "MAD", "BCN", "2026-09-01T06:00:00Z", "2026-09-01T08:00:00Z"),
+          flight("1", "BCN", "MAD", "2026-09-01T12:00:00Z", "2026-09-01T14:00:00Z"),
+        ],
+      },
+      { month: 9, year: 2026 },
+      "Europe/Madrid",
+      "MAD",
+    );
+
+    expect(summary.longestPernocta).toBeUndefined();
   });
 
   it("despliega la información dentro de la tarjeta en escritorio", async () => {
