@@ -842,6 +842,48 @@ describe("agrupado de tarjetas", () => {
     expect(deTipo(matches, "flight")).toHaveLength(0);
   });
 
+  it("clasifica el 18 igual si quien tiene el código de descanso consulta o es la amistad", () => {
+    const francoAsImportado = {
+      id: "alfonso-franco-18",
+      day: 18,
+      month: 12,
+      year: 2026,
+      label: "F",
+      type: "duty",
+      startsAt: "2026-12-18T09:31:00.000Z",
+      endsAt: "2026-12-18T22:59:00.000Z",
+    };
+    const francoComoDescanso = { ...francoAsImportado, type: "rest" };
+    const pedro = { id: "pedro", username: "Pedro", base: "MAD", events: [] };
+    const alfonso = { id: "alfonso", username: "Alfonso", base: "MAD", events: [francoComoDescanso] };
+
+    // Cuando Pedro consulta a Alfonso, la carga de amistades convierte los
+    // códigos guardados como descanso a `type: rest`.
+    const pedroMiraAlfonso = compareFriendSchedules([], [alfonso], PERIODO);
+    // Cuando Alfonso consulta, su agenda propia conserva el `type: duty` del
+    // importador; aplicar sus códigos guardados debe dar el mismo resultado.
+    const alfonsoMiraPedro = compareFriendSchedules(
+      [francoAsImportado],
+      [pedro],
+      { ...PERIODO, baseIata: "MAD", restCodes: new Set(["F"]) },
+    );
+
+    [pedroMiraAlfonso, alfonsoMiraPedro].forEach((matches) => {
+      const segments = buildMonthSegments(groupFriendMatches(matches), {
+        peopleCount: 2,
+        timeZone: "Europe/Madrid",
+      }).get("2026-12-18");
+      expect(segments).toEqual([
+        expect.objectContaining({
+          kind: "dayoff",
+          start: 0,
+          end: 1440,
+          all: true,
+        }),
+      ]);
+    });
+  });
+
   it("coloca en el día 19 el rato libre compartido entre Alfonso y Pedro", () => {
     const flight = ({ id, day = 19, number, origin, destination, departure, arrival, firmaAt }) => ({
       id,

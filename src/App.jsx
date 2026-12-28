@@ -413,6 +413,7 @@ export default function App() {
     year: schedulePeriod.year,
     baseIata: profile.base,
     timeZone: displayTimeZone,
+    restCodes,
   });
 
   const navigateFromFriends = (screenId) => {
