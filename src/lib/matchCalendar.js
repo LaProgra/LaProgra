@@ -61,23 +61,16 @@ function partesDeIntervalo(startAt, endAt, timeZone) {
   return partes;
 }
 
-/**
- * Quiénes coinciden en un grupo, con nombre.
- *
- * `participants` trae a las personas de cada coincidencia; aquí se juntan las
- * de todos los tramos del grupo para saber con quién es.
- */
-function personasDe(grupo) {
+/** Quiénes participan en esta coincidencia concreta, con nombre. */
+function personasDe(match) {
   const porId = new Map();
-  (grupo.matches || []).forEach((match) => {
-    (match.participants || []).forEach((persona) => {
-      if (!porId.has(persona.id)) {
-        porId.set(persona.id, {
-          id: persona.id,
-          username: persona.username,
-        });
-      }
-    });
+  (match?.participants || []).forEach((persona) => {
+    if (!porId.has(persona.id)) {
+      porId.set(persona.id, {
+        id: persona.id,
+        username: persona.username,
+      });
+    }
   });
   return [...porId.values()];
 }
@@ -121,13 +114,9 @@ export function buildMonthSegments(grupos = [], options = {}) {
 
   (grupos || []).forEach((grupo) => {
     const kind = tipoDe(grupo);
-    const people = personasDe(grupo);
     const base = {
       key: grupo.key,
       kind,
-      people,
-      intensity: Math.min(1, people.length / total),
-      all: people.length >= total,
       place:
         grupo.airportIata ||
         grupo.city ||
@@ -137,16 +126,32 @@ export function buildMonthSegments(grupos = [], options = {}) {
       locationType: grupo.locationType,
     };
 
+    // Cada match puede corresponder a una pareja distinta dentro del mismo
+    // grupo. La intensidad y la lista de personas pertenecen a ese match, no
+    // a la unión de todos los participantes de la tarjeta agrupada.
+    const datosDeMatch = (match) => {
+      const people = personasDe(match);
+      return {
+        ...base,
+        people,
+        intensity: Math.min(1, people.length / total),
+        all: people.length >= total,
+      };
+    };
+
     // Una barra de día libre en la vista mensual significa que todo el grupo
     // está libre el día entero. Si solo libra un subconjunto, esa coincidencia
     // se conserva para el detalle, pero no debe representar a todo el grupo.
     if (kind === "dayoff") {
-      if (!includePartialDayoffs && !base.all) return;
-      añadir(grupo.date, {
-        ...base,
-        start: 0,
-        end: DAY_MINUTES,
-        minutes: DAY_MINUTES,
+      (grupo.matches || []).forEach((match) => {
+        const tramo = datosDeMatch(match);
+        if (!includePartialDayoffs && !tramo.all) return;
+        añadir(grupo.date, {
+          ...tramo,
+          start: 0,
+          end: DAY_MINUTES,
+          minutes: DAY_MINUTES,
+        });
       });
       return;
     }
@@ -155,6 +160,7 @@ export function buildMonthSegments(grupos = [], options = {}) {
     // que cruza la medianoche pertenece a los dos.
     if (grupo.matches?.length) {
       grupo.matches.forEach((match) => {
+        const tramoBase = datosDeMatch(match);
         // El motor siempre rellena `freeDays` (el reparto del rato por día).
         // Un rato sin él no tiene día al que pertenecer: se ignora en vez de
         // adivinar cuál es.
@@ -180,7 +186,7 @@ export function buildMonthSegments(grupos = [], options = {}) {
           const fin = hasta <= desde ? DAY_MINUTES : hasta;
           if (fin <= desde) return;
           añadir(trozo.date, {
-            ...base,
+            ...tramoBase,
             start: desde,
             end: fin,
             minutes: fin - desde,
