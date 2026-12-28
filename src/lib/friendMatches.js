@@ -1079,7 +1079,10 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
   });
 
   flightGroups.forEach((group) => {
-    if (group.members.size < 2) return;
+    // Las coincidencias de vuelo del calendario describen vuelos compartidos
+    // con quien consulta. Dos amistades pueden volar juntas sin que eso sea
+    // una coincidencia para la persona que está mirando el calendario.
+    if (group.members.size < 2 || !group.members.has("me")) return;
     const route =
       group.origin && group.destination ? `${group.origin}-${group.destination}` : "";
     const addFlightMatch = (members) => {
@@ -1154,6 +1157,9 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
       .sort((left, right) => left.segment.departureAt - right.segment.departureAt);
 
   const addSharedFlightLines = (left, right) => {
+    // La línea violeta extendida también debe incluir a quien consulta; si no,
+    // la agenda de dos amistades pintaría una coincidencia que no comparte.
+    if (left.user.id !== "me" && right.user.id !== "me") return;
     const leftFlights = vuelosDe(left.user);
     const rightFlights = vuelosDe(right.user);
     let leftIndex = 0;
