@@ -1079,10 +1079,12 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
   });
 
   flightGroups.forEach((group) => {
-    // Las coincidencias de vuelo del calendario describen vuelos compartidos
-    // con quien consulta. Dos amistades pueden volar juntas sin que eso sea
-    // una coincidencia para la persona que está mirando el calendario.
-    if (group.members.size < 2 || !group.members.has("me")) return;
+    // Una coincidencia de vuelo solo se muestra si participa todo el grupo
+    // seleccionado. Si una de tres personas está en tierra, no comparten ese
+    // vuelo aunque las otras dos sí.
+    if (group.members.size < people.length) return;
+    const members = people.map(({ user }) => group.members.get(user.id));
+    if (members.some((member) => !member)) return;
     const route =
       group.origin && group.destination ? `${group.origin}-${group.destination}` : "";
     const addFlightMatch = (members) => {
@@ -1123,21 +1125,13 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
       return true;
     };
 
-    const members = [...group.members.values()];
-    // Si no todas las personas tienen un tramo temporal común, conservar las
-    // coincidencias por parejas en vez de perderlas por una tercera persona.
-    if (addFlightMatch(members)) return;
-    for (let index = 0; index < members.length; index += 1) {
-      for (let next = index + 1; next < members.length; next += 1) {
-        addFlightMatch([members[index], members[next]]);
-      }
-    }
+    addFlightMatch(members);
   });
 
-  // Si dos personas comparten una secuencia consecutiva de vuelos, también
-  // comparten el tiempo entre esos tramos: siguen juntas en la escala. Se
-  // conserva cada coincidencia individual y se añade un intervalo continuo
-  // para la línea, que el calendario pinta con el mismo violeta.
+  // Si todas las personas seleccionadas comparten una secuencia consecutiva
+  // de vuelos, también comparten el tiempo entre esos tramos. Se extiende la
+  // coincidencia solo cuando participa el grupo completo; una pareja no debe
+  // pintar de violeta el tiempo de la tercera persona, que está en tierra.
   const vuelosDe = (user) =>
     (user.events || [])
       .flatMap((event) =>
@@ -1156,12 +1150,9 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
       })
       .sort((left, right) => left.segment.departureAt - right.segment.departureAt);
 
-  const addSharedFlightLines = (left, right) => {
-    // La línea violeta extendida también debe incluir a quien consulta; si no,
-    // la agenda de dos amistades pintaría una coincidencia que no comparte.
-    if (left.user.id !== "me" && right.user.id !== "me") return;
-    const leftFlights = vuelosDe(left.user);
-    const rightFlights = vuelosDe(right.user);
+  const addSharedFlightLines = (selectedPeople) => {
+    if (selectedPeople.length < 2) return;
+    const flights = selectedPeople.map(({ user }) => vuelosDe(user));
     let leftIndex = 0;
     let rightIndex = 0;
     let line = [];
@@ -1171,31 +1162,82 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
         line = [];
         return;
       }
-      const first = line[0];
-      const last = line[line.length - 1];
-      let startAt = Math.max(
-        first.left.segment.departureAt,
-        first.right.segment.departureAt,
+
+      // Alinea las mismas piernas, en el mismo orden, para todos los usuarios
+      // seleccionados. Si uno no comparte una de ellas, el hueco de la línea
+      // tampoco cuenta como coincidencia del grupo entero.
+      const aligned = line.map((entry) => [entry.left, entry.right]);
+      let complete = true;
+      for (let personIndex = 2; personIndex < selectedPeople.length; personIndex += 1) {
+        let searchFrom = 0;
+        let previous = null;
+        line.forEach((entry, legIndex) => {
+          if (!complete) return;
+          const target = entry.left.segment;
+          let foundIndex = -1;
+          for (let index = searchFrom; index < flights[personIndex].length; index += 1) {
+            const candidate = flights[personIndex][index];
+            const segment = candidate.segment;
+            const sameLeg =
+              normalizeFlightNumber(segment.flightNumber) === normalizeFlightNumber(target.flightNumber) &&
+              normalizeIata(segment.originIata) === normalizeIata(target.originIata) &&
+              normalizeIata(segment.destinationIata) === normalizeIata(target.destinationIata) &&
+              Math.min(segment.arrivalAt, target.arrivalAt) > Math.max(segment.departureAt, target.departureAt);
+            const followsPrevious =
+              !previous ||
+              (index === searchFrom &&
+                normalizeIata(previous.segment.destinationIata) === normalizeIata(segment.originIata));
+            if (sameLeg && followsPrevious) {
+              foundIndex = index;
+              break;
+            }
+          }
+          if (foundIndex < 0) {
+            complete = false;
+            return;
+          }
+          const candidate = flights[personIndex][foundIndex];
+          aligned[legIndex].push(candidate);
+          searchFrom = foundIndex + 1;
+          previous = candidate;
+        });
+      }
+      if (!complete) {
+        line = [];
+        return;
+      }
+
+      // Requiere un solape temporal en cada pierna entre todas las personas.
+      const allLegsOverlap = aligned.every((members) =>
+        Math.min(...members.map(({ segment }) => segment.arrivalAt)) >
+        Math.max(...members.map(({ segment }) => segment.departureAt)),
       );
-      const signatures = [first.left.event.firmaAt, first.right.event.firmaAt]
+      if (!allLegsOverlap) {
+        line = [];
+        return;
+      }
+
+      const first = aligned[0];
+      const last = aligned[aligned.length - 1];
+      let startAt = Math.max(...first.map(({ segment }) => segment.departureAt));
+      const signatures = first
+        .map(({ event }) => event.firmaAt)
         .filter(Boolean)
         .map((value) => new Date(value).getTime());
       if (
-        signatures.length === 2 &&
+        signatures.length === selectedPeople.length &&
         signatures.every((signature) => Number.isFinite(signature) && signature <= startAt)
       ) {
         startAt = Math.max(...signatures);
       }
-      const endAt = Math.min(
-        last.left.segment.arrivalAt,
-        last.right.segment.arrivalAt,
-      );
+      const endAt = Math.min(...last.map(({ segment }) => segment.arrivalAt));
       const visibleStart = Math.max(startAt, periodStart);
       const visibleEnd = Math.min(endAt, periodEnd);
       if (visibleEnd > visibleStart) {
-        const number = normalizeFlightNumber(first.left.segment.flightNumber);
-        const origin = normalizeIata(first.left.segment.originIata) || "";
-        const destination = normalizeIata(first.left.segment.destinationIata) || "";
+        const firstSegment = first[0].segment;
+        const number = normalizeFlightNumber(firstSegment.flightNumber);
+        const origin = normalizeIata(firstSegment.originIata) || "";
+        const destination = normalizeIata(firstSegment.destinationIata) || "";
         const route = origin && destination ? `${origin}-${destination}` : "";
         const local = getDateInTimeZone(timeZone, visibleStart);
         const localDate = `${local.year}-${String(local.month).padStart(2, "0")}-${String(local.day).padStart(2, "0")}`;
@@ -1209,28 +1251,32 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
           startedAt: new Date(visibleStart).toISOString(),
           endedAt: new Date(visibleEnd).toISOString(),
           distanceMinutes: Math.round((endAt - startAt) / 60000),
-          participants: [first.left, first.right].map(({ event }, index) => ({
-            id: index === 0 ? left.user.id : right.user.id,
-            username: index === 0 ? left.user.username : right.user.username,
-            role: "flight",
-            event,
-            at: new Date(visibleStart).toISOString(),
-            presenceStartedAt: new Date(visibleStart).toISOString(),
-            presenceEndedAt: new Date(visibleEnd).toISOString(),
-            continuedIntoMatch: false,
-            flightNumber: number,
-            route,
-          })),
-          users: [left.user, right.user],
-          events: [first.left.event, first.right.event],
+          participants: selectedPeople.map(({ user }, index) => {
+            const firstFlight = first[index];
+            const lastFlight = last[index];
+            return {
+              id: user.id,
+              username: user.username,
+              role: "flight",
+              event: firstFlight.event,
+              at: new Date(visibleStart).toISOString(),
+              presenceStartedAt: new Date(firstFlight.segment.departureAt).toISOString(),
+              presenceEndedAt: new Date(lastFlight.segment.arrivalAt).toISOString(),
+              continuedIntoMatch: false,
+              flightNumber: number,
+              route,
+            };
+          }),
+          users: selectedPeople.map(({ user }) => user),
+          events: first.map(({ event }) => event),
         });
       }
       line = [];
     };
 
-    while (leftIndex < leftFlights.length && rightIndex < rightFlights.length) {
-      const leftFlight = leftFlights[leftIndex];
-      const rightFlight = rightFlights[rightIndex];
+    while (leftIndex < flights[0].length && rightIndex < flights[1].length) {
+      const leftFlight = flights[0][leftIndex];
+      const rightFlight = flights[1][rightIndex];
       const a = leftFlight.segment;
       const b = rightFlight.segment;
       const sameLeg =
@@ -1244,15 +1290,10 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
           !previous ||
           (previous.leftIndex + 1 === leftIndex &&
             previous.rightIndex + 1 === rightIndex &&
-            previous.left.segment.destinationIata === a.originIata &&
-            previous.right.segment.destinationIata === b.originIata);
+            normalizeIata(previous.left.segment.destinationIata) === normalizeIata(a.originIata) &&
+            normalizeIata(previous.right.segment.destinationIata) === normalizeIata(b.originIata));
         if (!consecutive) publishLine();
-        line.push({
-          left: leftFlight,
-          right: rightFlight,
-          leftIndex,
-          rightIndex,
-        });
+        line.push({ left: leftFlight, right: rightFlight, leftIndex, rightIndex });
         leftIndex += 1;
         rightIndex += 1;
       } else {
@@ -1264,11 +1305,7 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
     publishLine();
   };
 
-  for (let index = 0; index < people.length; index += 1) {
-    for (let next = index + 1; next < people.length; next += 1) {
-      addSharedFlightLines(people[index], people[next]);
-    }
-  }
+  addSharedFlightLines(people);
 
   // ── Mismo simulador: mismo identificador o descripción y mismo horario ──
   const simulatorGroups = new Map();
