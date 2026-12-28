@@ -27,6 +27,8 @@ import {
   deleteScheduleMonth,
   saveAdditionalScheduleEvents,
   saveManualEvent,
+  updateManualEvent as updateManualEventService,
+  deleteManualEvent as deleteManualEventService,
   saveProfile,
   syncSwiftairSchedule,
   deleteAccount as deleteAccountService,
@@ -266,6 +268,36 @@ export default function App() {
     }));
     setSchedulePeriod({ month: saved.month, year: saved.year });
   };
+  const updateManualEvent = async (event) => {
+    if (!session?.user?.id) throw new Error("Sesión no válida.");
+    const saved = await updateManualEventService(session.user.id, event);
+    setSchedule((current) => {
+      const next = Object.fromEntries(
+        Object.entries(current).map(([day, events]) => [
+          day,
+          events.filter((item) => item.id !== saved.id),
+        ]),
+      );
+      next[saved.day] = [...(next[saved.day] || []), saved].sort((a, b) => {
+        const startA = a.startsAt ? new Date(a.startsAt).getTime() : 0;
+        const startB = b.startsAt ? new Date(b.startsAt).getTime() : 0;
+        return startA - startB;
+      });
+      return next;
+    });
+    setSchedulePeriod({ month: saved.month, year: saved.year });
+  };
+  const removeManualEvent = async (event) => {
+    if (!session?.user?.id) throw new Error("Sesión no válida.");
+    await deleteManualEventService(session.user.id, event.id);
+    setSchedule((current) =>
+      Object.fromEntries(
+        Object.entries(current)
+          .map(([day, events]) => [day, events.filter((item) => item.id !== event.id)])
+          .filter(([, events]) => events.length),
+      ),
+    );
+  };
   const syncSchedule = async (webcalUrl) => {
     if (!session?.user?.id) {
       throw new Error("Sesión no válida.");
@@ -494,6 +526,9 @@ export default function App() {
                 onPeriodChange={setSchedulePeriod}
                 onLogout={logout}
                 onAddManualEvent={addManualEvent}
+                currentUserId={session?.user?.id}
+                onUpdateManualEvent={updateManualEvent}
+                onDeleteManualEvent={removeManualEvent}
                 matchGroups={matchGroups}
                 matchUsers={amistadesSeleccionadas}
                 peopleCount={calendarioAmigos.length}

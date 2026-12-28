@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   Settings,
+  Trash2,
   X,
 } from "lucide-react";
 import airlinesCsv from "../../../airlines.csv?raw";
@@ -40,45 +41,117 @@ function toDateInput(date) {
   return `${date.year}-${String(date.month).padStart(2, "0")}-${String(date.day).padStart(2, "0")}`;
 }
 
-function ManualEventModal({ theme, timeZone, onClose, onSave }) {
+function dateTimeInputParts(instant, timeZone, fallbackDate, fallbackTime) {
+  if (!instant) return { date: fallbackDate, time: fallbackTime };
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(instant));
+  const value = (type) => parts.find((part) => part.type === type)?.value || "";
+  return {
+    date: `${value("year")}-${value("month")}-${value("day")}`,
+    time: `${value("hour")}:${value("minute")}`,
+  };
+}
+
+function ManualEventModal({ theme, timeZone, onClose, onSave, event: eventToEdit }) {
   const now = getDateInTimeZone(timeZone);
-  const [form, setForm] = useState({
-    title: "", description: "", startDate: toDateInput(now), startTime: "09:00", timeZone,
-    endDate: toDateInput(now), endTime: "10:00", visibility: "private",
+  const today = toDateInput(now);
+  const [form, setForm] = useState(() => {
+    const fallbackDate = eventToEdit?.year && eventToEdit?.month && eventToEdit?.day
+      ? toDateInput(eventToEdit)
+      : today;
+    const start = dateTimeInputParts(eventToEdit?.startsAt, timeZone, fallbackDate, "09:00");
+    const end = dateTimeInputParts(eventToEdit?.endsAt, timeZone, start.date, "10:00");
+    return {
+      title: eventToEdit?.label || "",
+      description: eventToEdit?.desc || eventToEdit?.description || "",
+      startDate: start.date,
+      startTime: start.time,
+      endDate: end.date,
+      endTime: end.time,
+      timeZone,
+      allDay: Boolean(eventToEdit && !eventToEdit.startsAt && !eventToEdit.endsAt),
+      visibility: eventToEdit?.visibility || "private",
+    };
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
-  const submit = async (event) => {
-    event.preventDefault();
+  const set = (key) => (inputEvent) =>
+    setForm((current) => ({ ...current, [key]: inputEvent.target.value }));
+  const submit = async (submitEvent) => {
+    submitEvent.preventDefault();
     if (!form.title.trim()) return setError("Escribe un título.");
-    const start = new Date(`${form.startDate}T${form.startTime}`);
-    const end = new Date(`${form.endDate}T${form.endTime}`);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
-      return setError("La finalización debe ser posterior al comienzo.");
+
+    let startsAt = null;
+    let endsAt = null;
+    let startDate = null;
+    if (form.allDay) {
+      const calendarDate = new Date(`${form.startDate}T00:00:00.000Z`);
+      if (
+        !Number.isFinite(calendarDate.getTime()) ||
+        calendarDate.toISOString().slice(0, 10) !== form.startDate
+      ) {
+        return setError("Indica una fecha válida.");
+      }
+      const [year, month, day] = form.startDate.split("-").map(Number);
+      startDate = { year, month, day };
+    } else {
+      try {
+        const [sy, sm, sd] = form.startDate.split("-").map(Number);
+        const [ey, em, ed] = form.endDate.split("-").map(Number);
+        startsAt = zonedDateTimeToUtc({ year: sy, month: sm, day: sd }, form.startTime, form.timeZone);
+        endsAt = zonedDateTimeToUtc({ year: ey, month: em, day: ed }, form.endTime, form.timeZone);
+      } catch {
+        return setError("Revisa las fechas y horas del evento.");
+      }
+      if (!Number.isFinite(Date.parse(startsAt)) || !Number.isFinite(Date.parse(endsAt)) || Date.parse(endsAt) <= Date.parse(startsAt)) {
+        return setError("La finalización debe ser posterior al comienzo.");
+      }
+      startDate = getDateInTimeZone(form.timeZone, startsAt);
     }
-    setSaving(true); setError("");
+
+    setSaving(true);
+    setError("");
     try {
-      const [sy, sm, sd] = form.startDate.split("-").map(Number);
-      const startsAt = zonedDateTimeToUtc({ year: sy, month: sm, day: sd }, form.startTime, form.timeZone);
-      const [ey, em, ed] = form.endDate.split("-").map(Number);
-      const endsAt = zonedDateTimeToUtc({ year: ey, month: em, day: ed }, form.endTime, form.timeZone);
-      await onSave({ label: form.title.trim(), desc: form.description.trim(), startsAt, endsAt, type: "manual", source: "manual", visibility: form.visibility, day: getDateInTimeZone(form.timeZone, startsAt).day, month: getDateInTimeZone(form.timeZone, startsAt).month, year: getDateInTimeZone(form.timeZone, startsAt).year });
+      await onSave({
+        ...(eventToEdit || {}),
+        label: form.title.trim(),
+        desc: form.description.trim(),
+        startsAt,
+        endsAt,
+        type: eventToEdit?.type || "manual",
+        source: "manual",
+        visibility: form.visibility,
+        day: startDate.day,
+        month: startDate.month,
+        year: startDate.year,
+      });
       onClose();
-    } catch (saveError) { setError(saveError.message || "No se pudo guardar el evento."); }
-    finally { setSaving(false); }
+    } catch (saveError) {
+      setError(saveError.message || "No se pudo guardar el evento.");
+    } finally {
+      setSaving(false);
+    }
   };
   const field = "mt-1 w-full rounded-[10px] border border-black/[.1] bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 dark:border-white/[.1] dark:bg-white/[.06]";
+  const editing = Boolean(eventToEdit);
   return <>
-    <button aria-label="Cerrar nuevo evento" onClick={onClose} className="fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px]" />
+    <button aria-label="Cerrar editor de evento" onClick={onClose} className="fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px]" />
     <form onSubmit={submit} className="fixed inset-x-3 bottom-3 z-[51] max-h-[calc(100vh-24px)] overflow-y-auto rounded-[22px] bg-white p-5 shadow-2xl dark:bg-[#181B20] sm:inset-x-auto sm:left-1/2 sm:top-1/2 sm:bottom-auto sm:w-[480px] sm:-translate-x-1/2 sm:-translate-y-1/2">
-      <div className="mb-4 flex items-center justify-between"><h2 className="text-xl font-semibold">Nuevo evento</h2><button type="button" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 dark:bg-white/[.08]"><X size={18} /></button></div>
+      <div className="mb-4 flex items-center justify-between"><h2 className="text-xl font-semibold">{editing ? "Editar evento" : "Nuevo evento"}</h2><button type="button" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full bg-slate-100 dark:bg-white/[.08]" aria-label="Cerrar"><X size={18} /></button></div>
       <label className="block text-xs font-semibold">Título<input autoFocus value={form.title} onChange={set("title")} className={field} /></label>
       <label className="mt-3 block text-xs font-semibold">Descripción<textarea value={form.description} onChange={set("description")} rows={2} className={field} /></label>
-      <div className="mt-3 grid grid-cols-2 gap-2"><label className="text-xs font-semibold">Comienzo<input type="date" value={form.startDate} onChange={set("startDate")} className={field} /><input type="time" value={form.startTime} onChange={set("startTime")} className={field} /></label><label className="text-xs font-semibold">Finalización<input type="date" value={form.endDate} onChange={set("endDate")} className={field} /><input type="time" value={form.endTime} onChange={set("endTime")} className={field} /></label></div>
-      <label className="mt-3 block text-xs font-semibold">Uso horario<select value={form.timeZone} onChange={set("timeZone")} className={field}><option value={timeZone}>{timeZone} (actual)</option><option value="UTC">UTC</option><option value={Intl.DateTimeFormat().resolvedOptions().timeZone}>{Intl.DateTimeFormat().resolvedOptions().timeZone}</option></select></label>
+      <label className="mt-3 flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={form.allDay} onChange={(inputEvent) => setForm((current) => ({ ...current, allDay: inputEvent.target.checked }))} />Todo el día</label>
+      <div className="mt-3 grid grid-cols-2 gap-2"><label className="text-xs font-semibold">Comienzo<input type="date" value={form.startDate} onChange={set("startDate")} className={field} />{!form.allDay && <input type="time" value={form.startTime} onChange={set("startTime")} className={field} />}</label>{!form.allDay && <label className="text-xs font-semibold">Finalización<input type="date" value={form.endDate} onChange={set("endDate")} className={field} /><input type="time" value={form.endTime} onChange={set("endTime")} className={field} /></label>}</div>
+      {!form.allDay && <label className="mt-3 block text-xs font-semibold">Uso horario<select value={form.timeZone} onChange={set("timeZone")} className={field}><option value={timeZone}>{timeZone} (actual)</option><option value="UTC">UTC</option><option value={Intl.DateTimeFormat().resolvedOptions().timeZone}>{Intl.DateTimeFormat().resolvedOptions().timeZone}</option></select></label>}
       <fieldset className="mt-4"><legend className="text-xs font-semibold">Visibilidad</legend><div className="mt-2 grid grid-cols-3 gap-2">{[["private", "Oculto"], ["friends", "Solo amigos"], ["public", "Visible"]].map(([value, label]) => <label key={value} className={`cursor-pointer rounded-[10px] border px-2 py-2 text-center text-xs font-semibold ${form.visibility === value ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-200" : "border-black/[.1] dark:border-white/[.1]"}`}><input type="radio" name="visibility" value={value} checked={form.visibility === value} onChange={set("visibility")} className="sr-only" />{label}</label>)}</div></fieldset>
-      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}<button disabled={saving} className="mt-5 min-h-11 w-full rounded-[12px] bg-[#176BFF] font-semibold text-white disabled:opacity-60">{saving ? "Guardando…" : "Crear evento"}</button>
+      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}<button disabled={saving} className="mt-5 min-h-11 w-full rounded-[12px] bg-[#176BFF] font-semibold text-white disabled:opacity-60">{saving ? "Guardando…" : editing ? "Guardar cambios" : "Crear evento"}</button>
     </form>
   </>;
 }
@@ -229,6 +302,9 @@ export function CalendarView({
   onPeriodChange,
   onLogout,
   onAddManualEvent,
+  currentUserId,
+  onUpdateManualEvent,
+  onDeleteManualEvent,
   includeManualEventsInPdf = true,
   readOnly = false,
   matchGroups = [],
@@ -249,6 +325,9 @@ export function CalendarView({
   const [matchesPendingFriendSelection, setMatchesPendingFriendSelection] = useState(false);
 
   const [showManualModal, setShowManualModal] = useState(false);
+  const [editingManualEvent, setEditingManualEvent] = useState(null);
+  const [deletingManualEvent, setDeletingManualEvent] = useState(false);
+  const [deleteManualError, setDeleteManualError] = useState("");
   const monthScrollRef = useRef(null);
   const monthTodayRef = useRef(null);
   const agendaTodayRef = useRef(null);
@@ -257,6 +336,20 @@ export function CalendarView({
   const hasMountedRef = useRef(false);
 
   const selectedAirlineName = getAirlineNameFromFlightNumber(selected?.flightNumber);
+  const deleteSelectedManualEvent = async () => {
+    if (!selected?.id || !onDeleteManualEvent) return;
+    if (!window.confirm(`¿Eliminar «${selected.label}»? Esta acción no se puede deshacer.`)) return;
+    setDeletingManualEvent(true);
+    setDeleteManualError("");
+    try {
+      await onDeleteManualEvent(selected);
+      setSelected(null);
+    } catch (error) {
+      setDeleteManualError(error.message || "No se pudo eliminar el evento.");
+    } finally {
+      setDeletingManualEvent(false);
+    }
+  };
   // La preferencia llega como prop; el perfil es el respaldo para las pantallas
   // que monten el calendario sin pasarla (la vista pública, por ejemplo).
   const preferencia = timeZonePreference || profile?.displayTimeZone || "base";
@@ -518,7 +611,11 @@ export function CalendarView({
   };
 
   useEffect(() => {
-    const create = () => !readOnly && setShowManualModal(true);
+    const create = () => {
+      if (readOnly) return;
+      setEditingManualEvent(null);
+      setShowManualModal(true);
+    };
     const download = () => downloadVisibleCalendar();
     const toggleTimes = () => onToggleSlabTimes?.();
     window.addEventListener("calendar:create", create);
@@ -843,6 +940,29 @@ export function CalendarView({
                 <X size={18} />
               </button>
             </div>
+            {!readOnly && selected.source === "manual" && selected.ownerId === currentUserId && (
+              <div className="mt-5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingManualEvent(selected);
+                    setSelected(null);
+                  }}
+                  className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-[12px] bg-blue-50 px-3 text-sm font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-200"
+                >
+                  <Pencil size={16} />Editar
+                </button>
+                <button
+                  type="button"
+                  onClick={deleteSelectedManualEvent}
+                  disabled={deletingManualEvent}
+                  className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-[12px] bg-red-50 px-3 text-sm font-semibold text-red-700 disabled:opacity-60 dark:bg-red-950/30 dark:text-red-200"
+                >
+                  <Trash2 size={16} />{deletingManualEvent ? "Eliminando…" : "Eliminar"}
+                </button>
+              </div>
+            )}
+            {deleteManualError && <p role="alert" className="mt-2 text-sm text-red-600">{deleteManualError}</p>}
             <div className="mt-6 space-y-4">
               <div className="flex items-center gap-3">
                 <Clock3 size={18} className="text-slate-400" />
@@ -898,7 +1018,23 @@ export function CalendarView({
           </motion.aside>
         </>
       )}
-      {!readOnly && showManualModal && <ManualEventModal theme={theme} timeZone={timeZone} onClose={() => setShowManualModal(false)} onSave={onAddManualEvent} />}
+      {!readOnly && showManualModal && (
+        <ManualEventModal
+          theme={theme}
+          timeZone={timeZone}
+          onClose={() => setShowManualModal(false)}
+          onSave={onAddManualEvent}
+        />
+      )}
+      {!readOnly && editingManualEvent && (
+        <ManualEventModal
+          theme={theme}
+          timeZone={timeZone}
+          event={editingManualEvent}
+          onClose={() => setEditingManualEvent(null)}
+          onSave={onUpdateManualEvent}
+        />
+      )}
       {timelineDay && (
         <DayTimeline
           year={timelineDay.year}
