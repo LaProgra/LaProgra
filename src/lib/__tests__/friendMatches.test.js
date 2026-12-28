@@ -842,6 +842,68 @@ describe("agrupado de tarjetas", () => {
     expect(deTipo(matches, "flight")).toHaveLength(0);
   });
 
+  it("coloca en el día 19 el rato libre compartido entre Alfonso y Pedro", () => {
+    const flight = ({ id, day = 19, number, origin, destination, departure, arrival, firmaAt }) => ({
+      id,
+      day,
+      month: 12,
+      year: 2026,
+      label: `${origin}-${destination}`,
+      flightNumber: number,
+      type: "duty",
+      startsAt: departure,
+      endsAt: arrival,
+      firmaAt: firmaAt || null,
+      legs: [{
+        sequence: 1,
+        flightNumber: number,
+        originIata: origin,
+        destinationIata: destination,
+        departureAt: departure,
+        arrivalAt: arrival,
+      }],
+    });
+    const alfonso = [
+      flight({
+        id: "alfonso-985", number: "IB985", origin: "MAD", destination: "LGW",
+        departure: "2026-12-19T16:40:00Z", arrival: "2026-12-19T19:00:00Z",
+        firmaAt: "2026-12-19T15:40:00Z",
+      }),
+      flight({
+        id: "alfonso-986", number: "IB986", origin: "LGW", destination: "MAD",
+        departure: "2026-12-19T19:40:00Z", arrival: "2026-12-19T22:00:00Z",
+      }),
+      flight({
+        id: "alfonso-379", day: 20, number: "IB379", origin: "MAD", destination: "SJU",
+        departure: "2026-12-20T14:55:00Z", arrival: "2026-12-21T00:00:00Z",
+        firmaAt: "2026-12-20T13:40:00Z",
+      }),
+    ];
+    const pedro = [
+      flight({
+        id: "pedro-969", number: "IB969", origin: "MAD", destination: "RVN",
+        departure: "2026-12-19T07:00:00Z", arrival: "2026-12-19T11:55:00Z",
+        firmaAt: "2026-12-19T05:45:00Z",
+      }),
+      flight({
+        id: "pedro-970", number: "IB970", origin: "RVN", destination: "MAD",
+        departure: "2026-12-19T12:55:00Z", arrival: "2026-12-19T18:10:00Z",
+      }),
+    ];
+    const matches = compareFriendSchedules(alfonso, [
+      { id: "pedro", username: "Pedro", base: "MAD", events: pedro },
+    ], { ...PERIODO, baseIata: "MAD" });
+    const segments = buildMonthSegments(groupFriendMatches(matches), {
+      peopleCount: 2,
+      timeZone: "Europe/Madrid",
+    }).get("2026-12-19");
+
+    expect(segments).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "freetime", start: 0, end: 405, all: true }),
+      expect.objectContaining({ kind: "freetime", start: 1380, end: 1440, all: true }),
+    ]));
+  });
+
   it("extiende el violeta por los huecos de una línea de vuelos compartida", () => {
     const duty = {
       day: 10,

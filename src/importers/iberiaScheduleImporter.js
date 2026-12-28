@@ -83,6 +83,24 @@ function compareDates(left, right) {
   );
 }
 
+function minutesFromMidnight(value) {
+  const match = String(value || "").match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+function hasFullDayTimes(start, end) {
+  const startMinutes = minutesFromMidnight(start);
+  const endMinutes = minutesFromMidnight(end);
+  // Outlook/Iberia sometimes exports all-day schedules from 00:01 instead of
+  // 00:00. That one-minute offset is still a full-day boundary; e.g. 09:30 is
+  // not, even when the all-day flag is accidentally set.
+  return startMinutes !== null && startMinutes <= 1 && endMinutes === 23 * 60 + 59;
+}
+
 function datesBetweenInclusive(startDate, endDate) {
   const dates = [];
   let current = startDate;
@@ -111,8 +129,12 @@ export function importIberiaSchedule(text) {
     const start = (row[2] || "").trim();
     const endDate = (row[3] || "").trim();
     const end = (row[4] || "").trim();
-    const isAllDay =
+    const allDayFlag =
       (row[5] || "").trim().toLocaleLowerCase("es") === "verdadero";
+    // El bit de Outlook puede contradecir las horas exportadas. Se considera
+    // de día completo solo si no trae horas o si estas sí abarcan el día entero.
+    const isAllDay =
+      allDayFlag && ((!start && !end) || hasFullDayTimes(start, end));
     const date = parseDate(startDate);
 
     if (!date) return;

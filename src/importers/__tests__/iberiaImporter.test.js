@@ -80,6 +80,26 @@ describe("importIberiaSchedule con el CSV de Outlook", () => {
 
     expect(alumno.type).toBe("training");
     expect(vacacion.type).toBe("rest");
+    expect(vacacion.isAllDay).toBe(true);
+    expect(vacacion.startsAt).toBeNull();
+  });
+
+  it("conserva las horas cuando el CSV marca todo el día pero da un horario parcial", () => {
+    const parsed = importIberiaSchedule(
+      [
+        '"Asunto","Fecha de comienzo","Comienzo","Fecha de finalización","Finalización","Todo el día"',
+        '"IM - IMAGINARIA","30/12/2026","09:30","30/12/2026","23:59","Verdadero"',
+      ].join("\r\n"),
+    );
+    const imaginaria = todos(parsed)[0];
+
+    expect(imaginaria).toMatchObject({
+      label: "IM",
+      type: "duty",
+      isAllDay: false,
+      startsAt: "2026-12-30T08:30:00.000Z",
+      endsAt: "2026-12-30T22:59:00.000Z",
+    });
   });
 
   it("decodificado como UTF-8 sí se rompen los acentos", async () => {
