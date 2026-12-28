@@ -431,7 +431,12 @@ export function CalendarView({
   const eventosDeAmigos = buildCalendarEvents(
     matchUsers,
     friends.map((friend) => friend.id),
-    { timeZone, colorFor: matchColorFor },
+    {
+      timeZone,
+      colorFor: matchColorFor,
+      visibleMonth: schedulePeriod.month,
+      visibleYear: schedulePeriod.year,
+    },
   );
   Object.entries(eventosDeAmigos).forEach(([dia, dayEvents]) => {
     // La preferencia «¿Mostrar días libres?» pertenece a quien está mirando

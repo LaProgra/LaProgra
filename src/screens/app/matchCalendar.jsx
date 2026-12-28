@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 
 import { DAY_MINUTES, summarizeDay } from "../../lib/matchCalendar";
-import { getDateInTimeZone } from "../../lib/timeZone";
+import { getDateInTimeZone, getEventDisplayDate } from "../../lib/timeZone";
 
 /* Colores por tipo de coincidencia. Es la única fuente: de aquí leen la barra
  * del mes, la leyenda y el detalle del día, así que no pueden desincronizarse
@@ -198,11 +198,19 @@ export function MatchLegend({ kinds = [] }) {
  *
  * Cada evento se lleva el color de su dueño (`calendarColor`), que permite
  * distinguir los turnos mezclados en la rejilla sin añadir texto al nombre de
- * la actividad. Un evento sin hora ni día válidos se queda fuera: colocarlo en
- * el día 1 escondía datos rotos en vez de dejarlos ver.
+ * la actividad. `visibleMonth` y `visibleYear` limitan lo que se pinta, pero no
+ * alteran la agenda original: load_friend_schedule también trae el último
+ * evento previo al mes como contexto para calcular coincidencias. Un evento
+ * sin hora ni día válidos se queda fuera: colocarlo en el día 1 escondía datos
+ * rotos en vez de dejarlos ver.
  */
 export function buildCalendarEvents(users = [], userIds = [], options = {}) {
-  const { timeZone, colorFor = () => undefined } = options;
+  const {
+    timeZone,
+    colorFor = () => undefined,
+    visibleMonth,
+    visibleYear,
+  } = options;
   return users
     .filter((user) => userIds.includes(user.id))
     .flatMap((user) =>
@@ -212,7 +220,26 @@ export function buildCalendarEvents(users = [], userIds = [], options = {}) {
       })),
     )
     .reduce((byDay, event) => {
-      let day = Number(event.day);
+      const start = event.startsAt ? new Date(event.startsAt).getTime() : NaN;
+      const date = Number.isFinite(start)
+        ? getEventDisplayDate(event, timeZone)
+        : event;
+      const eventMonth = Number(date.month);
+      const eventYear = Number(date.year);
+      // load_friend_schedule incluye el último evento del mes anterior como
+      // contexto para calcular presencia y coincidencias. Sigue en matchUsers,
+      // pero no debe pintarse como actividad del mes que se está viendo.
+      if (
+        Number.isFinite(visibleMonth) &&
+        Number.isFinite(visibleYear) &&
+        Number.isFinite(eventMonth) &&
+        Number.isFinite(eventYear) &&
+        (eventMonth !== visibleMonth || eventYear !== visibleYear)
+      ) {
+        return byDay;
+      }
+
+      let day = Number(date.day);
       if (!Number.isFinite(day) || day < 1) {
         if (!event.startsAt) return byDay;
         const start = new Date(event.startsAt).getTime();

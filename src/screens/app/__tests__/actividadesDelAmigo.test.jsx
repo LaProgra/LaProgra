@@ -84,6 +84,42 @@ describe("el turno del amigo en la rejilla", () => {
     expect(deAna).toContain(personPalette[1].light);
   });
 
+  it("no coloca en enero como actividad el evento de contexto del 31 de diciembre", () => {
+    const agendaDeAna = [
+      {
+        id: "diciembre-31",
+        day: 31,
+        month: 12,
+        year: 2026,
+        startsAt: "2026-12-31T10:00:00Z",
+        label: "MAD-BCN",
+        type: "duty",
+      },
+      {
+        id: "enero-3",
+        day: 3,
+        month: 1,
+        year: 2027,
+        startsAt: "2027-01-03T10:00:00Z",
+        label: "MAD-LIS",
+        type: "duty",
+      },
+    ];
+    const porDia = buildCalendarEvents(
+      [{ ...usuarios[1], events: agendaDeAna }],
+      ["f1"],
+      {
+        timeZone: "Europe/Madrid",
+        colorFor: () => personPalette[1],
+        visibleMonth: 1,
+        visibleYear: 2027,
+      },
+    );
+
+    expect(Object.keys(porDia)).toEqual(["3"]);
+    expect(porDia["3"].map((event) => event.id)).toEqual(["enero-3"]);
+  });
+
   it("solo entran las personas elegidas", () => {
     // Es lo que hace que el selector sirva: el turno de quien no miras no se
     // cuela en la rejilla.

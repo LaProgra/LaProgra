@@ -89,6 +89,46 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
     expect(html).toContain("lg:order-3");
   });
 
+  it("no muestra en enero como actividad el último evento de diciembre cargado como contexto", () => {
+    const html = calendario({
+      schedule: {
+        events: {},
+        period: { month: 1, year: 2027 },
+      },
+      friends: [amistades[0]],
+      friendIds: ["f1"],
+      matchUsers: [
+        {
+          ...amistades[0],
+          events: [
+            {
+              id: "context-dec-31",
+              day: 31,
+              month: 12,
+              year: 2026,
+              startsAt: "2026-12-31T10:00:00Z",
+              label: "CONTEXTO DICIEMBRE",
+              type: "duty",
+            },
+            {
+              id: "jan-3",
+              day: 3,
+              month: 1,
+              year: 2027,
+              startsAt: "2027-01-03T10:00:00Z",
+              label: "TURNO ENERO",
+              type: "duty",
+            },
+          ],
+        },
+      ],
+      matchColorFor: buildColorFor([{ id: "me" }, ...amistades]),
+    });
+
+    expect(html).not.toContain("CONTEXTO DICIEMBRE");
+    expect(html).toContain("TURNO ENERO");
+  });
+
   it("mantiene todos los eventos propios en un color distinto al de las amistades", () => {
     const ownEvent = {
       id: "own-1",
