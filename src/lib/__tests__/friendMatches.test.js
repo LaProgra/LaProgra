@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 
 import { compareFriendSchedules, groupFriendMatches } from "../friendMatches";
+import { buildMonthSegments } from "../matchCalendar";
 import { importIberiaSchedule } from "../../importers/iberiaScheduleImporter";
 import { importSwiftairSchedule } from "../../importers/swiftairScheduleImporter";
 
@@ -781,6 +782,53 @@ describe("agrupado de tarjetas", () => {
     expect(enVuelo).toHaveLength(1);
     expect(enVuelo[0].participants).toHaveLength(3);
     expect(groupFriendMatches(enVuelo)).toHaveLength(1);
+  });
+
+  it("extiende el violeta por los huecos de una línea de vuelos compartida", () => {
+    const duty = {
+      day: 10,
+      month: 12,
+      year: 2026,
+      type: "duty",
+      label: "Línea MAD",
+      startsAt: "2026-12-10T09:30:00Z",
+      endsAt: "2026-12-10T14:50:00Z",
+      firmaAt: "2026-12-10T09:30:00Z",
+      legs: [
+        ["IB1001", "MAD", "BCN", "09:45", "10:30"],
+        ["IB1002", "BCN", "MAD", "11:00", "11:45"],
+        ["IB1003", "MAD", "GVA", "12:20", "13:10"],
+        ["IB1004", "GVA", "MAD", "14:00", "14:50"],
+      ].map(([flightNumber, originIata, destinationIata, departure, arrival], index) => ({
+        sequence: index + 1,
+        flightNumber,
+        originIata,
+        destinationIata,
+        departureAt: `2026-12-10T${departure}:00Z`,
+        arrivalAt: `2026-12-10T${arrival}:00Z`,
+      })),
+    };
+    const matches = compareFriendSchedules(
+      [duty],
+      [{ id: "f1", username: "Pedro", events: [{ ...duty }] }],
+      PERIODO,
+    );
+    const groups = groupFriendMatches(deTipo(matches, "flight"));
+    const segments = buildMonthSegments(groups, {
+      peopleCount: 2,
+      timeZone: "Europe/Madrid",
+    }).get("2026-12-10");
+
+    expect(segments).toHaveLength(1);
+    expect(segments[0]).toMatchObject({
+      kind: "flight",
+      start: 10 * 60 + 30,
+      end: 15 * 60 + 50,
+      people: [
+        { id: "me", username: "Tú" },
+        { id: "f1", username: "Pedro" },
+      ],
+    });
   });
 
   it("mantiene el vuelo compartido por una pareja si la tercera persona no coincide en horario", () => {
