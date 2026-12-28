@@ -1131,6 +1131,139 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
     }
   });
 
+  // Si dos personas comparten una secuencia consecutiva de vuelos, también
+  // comparten el tiempo entre esos tramos: siguen juntas en la escala. Se
+  // conserva cada coincidencia individual y se añade un intervalo continuo
+  // para la línea, que el calendario pinta con el mismo violeta.
+  const vuelosDe = (user) =>
+    (user.events || [])
+      .flatMap((event) =>
+        flightSegments(event).map((segment) => ({ segment, event })),
+      )
+      .filter(({ segment }) => {
+        const number = normalizeFlightNumber(segment.flightNumber);
+        return (
+          number &&
+          Number.isFinite(segment.departureAt) &&
+          Number.isFinite(segment.arrivalAt) &&
+          segment.arrivalAt > segment.departureAt &&
+          segment.arrivalAt > periodStart &&
+          segment.departureAt < periodEnd
+        );
+      })
+      .sort((left, right) => left.segment.departureAt - right.segment.departureAt);
+
+  const addSharedFlightLines = (left, right) => {
+    const leftFlights = vuelosDe(left.user);
+    const rightFlights = vuelosDe(right.user);
+    let leftIndex = 0;
+    let rightIndex = 0;
+    let line = [];
+
+    const publishLine = () => {
+      if (line.length < 2) {
+        line = [];
+        return;
+      }
+      const first = line[0];
+      const last = line[line.length - 1];
+      let startAt = Math.max(
+        first.left.segment.departureAt,
+        first.right.segment.departureAt,
+      );
+      const signatures = [first.left.event.firmaAt, first.right.event.firmaAt]
+        .filter(Boolean)
+        .map((value) => new Date(value).getTime());
+      if (
+        signatures.length === 2 &&
+        signatures.every((signature) => Number.isFinite(signature) && signature <= startAt)
+      ) {
+        startAt = Math.max(...signatures);
+      }
+      const endAt = Math.min(
+        last.left.segment.arrivalAt,
+        last.right.segment.arrivalAt,
+      );
+      const visibleStart = Math.max(startAt, periodStart);
+      const visibleEnd = Math.min(endAt, periodEnd);
+      if (visibleEnd > visibleStart) {
+        const number = normalizeFlightNumber(first.left.segment.flightNumber);
+        const origin = normalizeIata(first.left.segment.originIata) || "";
+        const destination = normalizeIata(first.left.segment.destinationIata) || "";
+        const route = origin && destination ? `${origin}-${destination}` : "";
+        const local = getDateInTimeZone(timeZone, visibleStart);
+        const localDate = `${local.year}-${String(local.month).padStart(2, "0")}-${String(local.day).padStart(2, "0")}`;
+        matches.push({
+          type: "same_flight_line",
+          locationType: "flight",
+          confidence: CERTAIN_CONFIDENCE,
+          flightNumber: number,
+          route,
+          localDate,
+          startedAt: new Date(visibleStart).toISOString(),
+          endedAt: new Date(visibleEnd).toISOString(),
+          distanceMinutes: Math.round((endAt - startAt) / 60000),
+          participants: [first.left, first.right].map(({ event }, index) => ({
+            id: index === 0 ? left.user.id : right.user.id,
+            username: index === 0 ? left.user.username : right.user.username,
+            role: "flight",
+            event,
+            at: new Date(visibleStart).toISOString(),
+            presenceStartedAt: new Date(visibleStart).toISOString(),
+            presenceEndedAt: new Date(visibleEnd).toISOString(),
+            continuedIntoMatch: false,
+            flightNumber: number,
+            route,
+          })),
+          users: [left.user, right.user],
+          events: [first.left.event, first.right.event],
+        });
+      }
+      line = [];
+    };
+
+    while (leftIndex < leftFlights.length && rightIndex < rightFlights.length) {
+      const leftFlight = leftFlights[leftIndex];
+      const rightFlight = rightFlights[rightIndex];
+      const a = leftFlight.segment;
+      const b = rightFlight.segment;
+      const sameLeg =
+        normalizeFlightNumber(a.flightNumber) === normalizeFlightNumber(b.flightNumber) &&
+        normalizeIata(a.originIata) === normalizeIata(b.originIata) &&
+        normalizeIata(a.destinationIata) === normalizeIata(b.destinationIata) &&
+        Math.min(a.arrivalAt, b.arrivalAt) > Math.max(a.departureAt, b.departureAt);
+      if (sameLeg) {
+        const previous = line.at(-1);
+        const consecutive =
+          !previous ||
+          (previous.leftIndex + 1 === leftIndex &&
+            previous.rightIndex + 1 === rightIndex &&
+            previous.left.segment.destinationIata === a.originIata &&
+            previous.right.segment.destinationIata === b.originIata);
+        if (!consecutive) publishLine();
+        line.push({
+          left: leftFlight,
+          right: rightFlight,
+          leftIndex,
+          rightIndex,
+        });
+        leftIndex += 1;
+        rightIndex += 1;
+      } else {
+        publishLine();
+        if (a.departureAt <= b.departureAt) leftIndex += 1;
+        else rightIndex += 1;
+      }
+    }
+    publishLine();
+  };
+
+  for (let index = 0; index < people.length; index += 1) {
+    for (let next = index + 1; next < people.length; next += 1) {
+      addSharedFlightLines(people[index], people[next]);
+    }
+  }
+
   // ── Mismo simulador: mismo identificador o descripción y mismo horario ──
   const simulatorGroups = new Map();
   people.forEach(({ user }) => {
