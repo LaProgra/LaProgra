@@ -784,6 +784,64 @@ describe("agrupado de tarjetas", () => {
     expect(groupFriendMatches(enVuelo)).toHaveLength(1);
   });
 
+  it("muestra el rato en MAD antes de la firma, pero no el vuelo compartido solo por dos amistades", () => {
+    const duty = {
+      day: 10,
+      month: 12,
+      year: 2026,
+      type: "duty",
+      label: "Línea MAD-BCN-MAD-GVA-MAD",
+      startsAt: "2026-12-10T08:00:00Z",
+      endsAt: "2026-12-11T10:30:00Z",
+      firmaAt: "2026-12-10T08:00:00Z",
+      legs: [
+        ["IB1001", "MAD", "BCN", "2026-12-10T08:30:00Z", "2026-12-10T09:30:00Z"],
+        ["IB1002", "BCN", "MAD", "2026-12-10T10:00:00Z", "2026-12-10T11:00:00Z"],
+        ["IB1003", "MAD", "GVA", "2026-12-11T08:00:00Z", "2026-12-11T09:00:00Z"],
+        ["IB1004", "GVA", "MAD", "2026-12-11T09:30:00Z", "2026-12-11T10:30:00Z"],
+      ].map(([flightNumber, originIata, destinationIata, departureAt, arrivalAt], index) => ({
+        sequence: index + 1,
+        flightNumber,
+        originIata,
+        destinationIata,
+        departureAt,
+        arrivalAt,
+      })),
+    };
+    const matches = compareFriendSchedules(
+      [],
+      [
+        { id: "pedro", username: "Pedro", base: "MAD", events: [duty] },
+        { id: "alfonso", username: "Alfonso", base: "MAD", events: [{ ...duty }] },
+      ],
+      { ...PERIODO, baseIata: "MAD" },
+    );
+
+    const freeTogether = deTipo(matches, "freetime").find((match) =>
+      match.freeDays.some((part) => part.localDate === "2026-12-10"),
+    );
+    expect(freeTogether).toBeDefined();
+    expect(freeTogether.participants.map((person) => person.id)).toEqual([
+      "me",
+      "pedro",
+      "alfonso",
+    ]);
+
+    const segments = buildMonthSegments(groupFriendMatches(matches), {
+      peopleCount: 3,
+      timeZone: "Europe/Madrid",
+    }).get("2026-12-10");
+    expect(segments).toEqual([
+      expect.objectContaining({
+        kind: "freetime",
+        start: 0,
+        end: 9 * 60,
+        all: true,
+      }),
+    ]);
+    expect(deTipo(matches, "flight")).toHaveLength(0);
+  });
+
   it("extiende el violeta por los huecos de una línea de vuelos compartida", () => {
     const duty = {
       day: 10,
