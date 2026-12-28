@@ -220,6 +220,7 @@ export function CalendarView({
   profile,
   showSlabTimes = false,
   showRestDayEvents = false,
+  restCodes = new Set(),
   timeZone,
   timeZonePreference,
   onToggleSlabTimes,
@@ -394,7 +395,10 @@ export function CalendarView({
   const eventsByVisibleDay = Object.entries(scheduleEvents).reduce(
     (eventsByDay, [sourceDay, dayEvents]) => {
       dayEvents.forEach((event) => {
-        if (!showRestDayEvents && event.type === "rest") return;
+        const label = String(event.label || "").trim().toUpperCase();
+        const isRestEvent =
+          event.type === "rest" || restCodes.has?.(label);
+        if (!showRestDayEvents && isRestEvent) return;
         const datedEvent = {
           ...event,
           ...(hasSelectedFriends && matchColorFor

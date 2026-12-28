@@ -178,6 +178,40 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
     expect(friendSlab).toContain("bg-violet-50");
   });
 
+  it("oculta del calendario las etiquetas marcadas como descanso", () => {
+    const eventos = [
+      {
+        id: "rest-code",
+        day: 5,
+        month: 12,
+        year: 2026,
+        label: "ASUNTOS PROPIOS",
+        type: "duty",
+      },
+      {
+        id: "work-event",
+        day: 5,
+        month: 12,
+        year: 2026,
+        label: "MAD-BCN",
+        type: "duty",
+      },
+    ];
+    const renderAgenda = (showRestDayEvents) =>
+      calendario({
+        schedule: {
+          events: { 5: eventos },
+          period: { month: 12, year: 2026 },
+        },
+        restCodes: new Set(["ASUNTOS PROPIOS"]),
+        showRestDayEvents,
+      });
+
+    expect(renderAgenda(false)).not.toContain("ASUNTOS PROPIOS");
+    expect(renderAgenda(false)).toContain("MAD-BCN");
+    expect(renderAgenda(true)).toContain("ASUNTOS PROPIOS");
+  });
+
   it("sin amistades elegidas no muestra un aviso ni activa coincidencias", () => {
     const html = calendario({ friends: [amistades[0]], friendIds: [], showMatches: true });
     expect(html).not.toMatch(/disabled=""[^>]*>Coincidencias/);
