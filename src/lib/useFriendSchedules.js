@@ -2,20 +2,22 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { compareFriendSchedules, groupFriendMatches, loadFriendSchedule } from "../lib/scheduleService";
 
+const FRIEND_SCHEDULE_CACHE_TTL_MS = 5 * 60 * 1000;
+const friendScheduleCache = new Map();
+
 /**
  * Las amistades elegidas y sus programaciones, listas para el calendario.
  *
  * Vive fuera de la vista para mantener en un solo lugar la carga de agendas y
  * la construcción de coincidencias, evitando repetir reglas entre pantallas.
  *
- * No pide nada hasta que hay amistades, y no repite la petición al cambiar de
- * pestaña: mientras sea el mismo mes, la respuesta sigue valiendo.
+ * No pide nada hasta que hay amistades y conserva cinco minutos la respuesta
+ * por combinación de amistades y mes, para no repetir cargas al volver.
  */
 export function useFriendSchedules({ friendIds = [], month, year }) {
   const [scheduleUsers, setScheduleUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [refreshToken, setRefreshToken] = useState(0);
 
   // La clave identifica la combinación pedida: amistades + mes. Cambiarla
   // vuelve a pedir; repetirla no.
@@ -31,12 +33,22 @@ export function useFriendSchedules({ friendIds = [], month, year }) {
       setError("");
       return undefined;
     }
+    const cached = friendScheduleCache.get(key);
+    if (cached && Date.now() - cached.loadedAt < FRIEND_SCHEDULE_CACHE_TTL_MS) {
+      setScheduleUsers(cached.users);
+      setLoading(false);
+      setError("");
+      return undefined;
+    }
+
     let cancelled = false;
     setLoading(true);
     setError("");
     loadFriendSchedule(friendIds, month, year)
       .then((users) => {
-        if (!cancelled) setScheduleUsers(users || []);
+        const schedules = users || [];
+        friendScheduleCache.set(key, { users: schedules, loadedAt: Date.now() });
+        if (!cancelled) setScheduleUsers(schedules);
       })
       .catch(() => {
         if (!cancelled) {
@@ -52,16 +64,6 @@ export function useFriendSchedules({ friendIds = [], month, year }) {
     };
     // `key` ya resume amistades, mes y año.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, refreshToken]);
-
-  // Una amistad puede reimportar su agenda mientras este calendario sigue
-  // abierto. Al volver a la pestaña del calendario, vuelve a pedir los turnos
-  // elegidos para que las coincidencias no se queden con una copia anterior.
-  useEffect(() => {
-    if (!friendIds.length || typeof window === "undefined") return undefined;
-    const refreshOnFocus = () => setRefreshToken((token) => token + 1);
-    window.addEventListener("focus", refreshOnFocus);
-    return () => window.removeEventListener("focus", refreshOnFocus);
   }, [key]);
 
   return { scheduleUsers, loading, error };
