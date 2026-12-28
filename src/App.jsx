@@ -479,6 +479,7 @@ export default function App() {
                 schedule={{ events: schedule, period: schedulePeriod }}
                 showSlabTimes={showSlabTimes}
                 showRestDayEvents={showRestDayEvents}
+                restCodes={restCodes}
                 timeZone={displayTimeZone}
                 timeZonePreference={profile.displayTimeZone}
                 includeManualEventsInPdf={
