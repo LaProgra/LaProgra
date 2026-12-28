@@ -216,6 +216,7 @@ export function buildCalendarEvents(users = [], userIds = [], options = {}) {
     .flatMap((user) =>
       (user.events || []).map((event) => ({
         ...event,
+        ownerId: user.id,
         calendarColor: colorFor(user.id),
       })),
     )

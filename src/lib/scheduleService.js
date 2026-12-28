@@ -473,12 +473,62 @@ export async function saveManualEvent(userId, event) {
   await insertEventLegs([{ id: data.id }], events);
   return {
     ...event,
+    id: data.id,
+    ownerId: userId,
     day: data.day,
     month: data.month,
     year: data.year,
     source: data.source,
     visibility: data.visibility,
   };
+}
+
+export async function updateManualEvent(userId, event) {
+  if (!event?.id) throw new Error("No se ha encontrado el evento.");
+  const { rows, events } = scheduleRows(userId, { [event.day]: [event] });
+  const [row] = rows;
+  const { data, error } = await supabase
+    .from("schedule_events")
+    .update({ ...row, source: "manual", visibility: event.visibility || "private" })
+    .eq("id", event.id)
+    .eq("user_id", userId)
+    .eq("source", "manual")
+    .select("*")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("No se ha encontrado el evento manual.");
+
+  const { error: legsError } = await supabase
+    .from("schedule_event_legs")
+    .delete()
+    .eq("schedule_event_id", event.id);
+  if (legsError) throw legsError;
+  await insertEventLegs([{ id: event.id }], events);
+
+  return {
+    ...event,
+    id: data.id,
+    ownerId: userId,
+    day: data.day,
+    month: data.month,
+    year: data.year,
+    source: data.source,
+    visibility: data.visibility,
+  };
+}
+
+export async function deleteManualEvent(userId, eventId) {
+  if (!eventId) throw new Error("No se ha encontrado el evento.");
+  const { data, error } = await supabase
+    .from("schedule_events")
+    .delete()
+    .eq("id", eventId)
+    .eq("user_id", userId)
+    .eq("source", "manual")
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("No se ha encontrado el evento manual.");
 }
 
 export async function deleteAccount() {
@@ -595,6 +645,8 @@ export async function loadScheduleEvents(userId) {
   data.forEach((row) => {
     if (!eventsByDay[row.day]) eventsByDay[row.day] = [];
     eventsByDay[row.day].push({
+      id: row.id,
+      ownerId: row.user_id || userId,
       day: row.day,
       label: row.label,
       desc: row.description,

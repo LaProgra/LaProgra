@@ -40,7 +40,13 @@ vi.mock("../supabaseClient", () => ({
           call.payload = payload;
           return builder;
         },
+        update(payload) {
+          call.operation = "update";
+          call.payload = payload;
+          return builder;
+        },
         single: async () => ({ data: responses.single?.[call.table] ?? null, error: null }),
+        maybeSingle: async () => ({ data: responses.maybeSingle?.[call.table] ?? null, error: null }),
         then(resolve) {
           const [from, to] = call.ranges?.at(-1) || [0, 999];
           const source = responses.pages?.[call.table];
@@ -55,9 +61,14 @@ vi.mock("../supabaseClient", () => ({
   },
 }));
 
-const { saveScheduleEvents, saveAdditionalScheduleEvents, loadScheduleEvents } = await import(
-  "../scheduleService"
-);
+const {
+  saveScheduleEvents,
+  saveAdditionalScheduleEvents,
+  loadScheduleEvents,
+  saveManualEvent,
+  updateManualEvent,
+  deleteManualEvent,
+} = await import("../scheduleService");
 
 const llamadasA = (table) => calls.filter((call) => call.table === table);
 
@@ -186,9 +197,10 @@ describe("schedule_event_legs", () => {
     expect(llamadasA("schedule_events")).toHaveLength(1);
   });
 
-  it("lee las piernas guardadas y las ordena por secuencia", async () => {
+  it("lee el id del evento junto con sus piernas", async () => {
     responses.schedule_events = {
       data: [{
+        id: "evento-con-id",
         day: 7, month: 10, year: 2026, label: "MAD-BCN", description: "",
         starts_at: "2026-10-07T08:00:00.000Z", ends_at: "2026-10-07T09:00:00.000Z",
         type: "duty", flight_number: "IB1", situated: false, firma_at: null,
@@ -201,6 +213,8 @@ describe("schedule_event_legs", () => {
     };
 
     const { events } = await loadScheduleEvents("usuario-1");
+    expect(events[7][0].id).toBe("evento-con-id");
+    expect(events[7][0].ownerId).toBe("usuario-1");
     expect(events[7][0].legs.map((leg) => leg.sequence)).toEqual([1, 2]);
     expect(events[7][0].legs[0]).toMatchObject({
       originIata: "MAD", destinationIata: "BCN", flightNumber: "IB1",
@@ -288,5 +302,68 @@ describe("el insert de schedule_events no lleva columnas inventadas", () => {
     const piernas = llamadasA("schedule_event_legs")[0].payload;
     expect(piernas).toHaveLength(1);
     expect(piernas[0]).toMatchObject({ schedule_event_id: "vuelo", origin_iata: "MAD" });
+  });
+});
+
+describe("gestión de eventos manuales", () => {
+  const event = {
+    id: "manual-1",
+    day: 12,
+    month: 12,
+    year: 2026,
+    label: "Cita",
+    desc: "Revisión",
+    startsAt: "2026-12-12T09:00:00.000Z",
+    endsAt: "2026-12-12T10:00:00.000Z",
+    type: "manual",
+    source: "manual",
+    visibility: "private",
+  };
+
+  it("conserva el id devuelto al crear el evento", async () => {
+    responses.single = {
+      schedule_events: {
+        id: "manual-1", day: 12, month: 12, year: 2026,
+        source: "manual", visibility: "private",
+      },
+    };
+
+    const saved = await saveManualEvent("usuario-1", event);
+    expect(saved.id).toBe("manual-1");
+    expect(saved.ownerId).toBe("usuario-1");
+  });
+
+  it("actualiza solo el evento manual del usuario y retorna su id", async () => {
+    responses.maybeSingle = {
+      schedule_events: {
+        id: "manual-1", day: 12, month: 12, year: 2026,
+        source: "manual", visibility: "private",
+      },
+    };
+
+    const saved = await updateManualEvent("usuario-1", event);
+    const update = llamadasA("schedule_events").find((call) => call.operation === "update");
+    expect(saved.id).toBe("manual-1");
+    expect(saved.ownerId).toBe("usuario-1");
+    expect(update.payload).toMatchObject({ label: "Cita", source: "manual" });
+    expect(update.filters).toEqual([
+      ["id", "manual-1"],
+      ["user_id", "usuario-1"],
+      ["source", "manual"],
+    ]);
+    expect(llamadasA("schedule_event_legs")[0].operation).toBe("delete");
+  });
+
+  it("elimina solo el evento manual propio", async () => {
+    responses.maybeSingle = { schedule_events: { id: "manual-1" } };
+
+    await deleteManualEvent("usuario-1", "manual-1");
+    const deletion = llamadasA("schedule_events")[0];
+    expect(deletion.operation).toBe("delete");
+    expect(deletion.filters).toEqual([
+      ["id", "manual-1"],
+      ["user_id", "usuario-1"],
+      ["source", "manual"],
+    ]);
   });
 });
