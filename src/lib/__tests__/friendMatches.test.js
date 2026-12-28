@@ -868,12 +868,15 @@ describe("agrupado de tarjetas", () => {
     };
     const matches = compareFriendSchedules(
       [duty],
-      [{ id: "f1", username: "Pedro", events: [{ ...duty }] }],
+      [
+        { id: "f1", username: "Pedro", events: [{ ...duty }] },
+        { id: "f2", username: "Alfonso", events: [{ ...duty }] },
+      ],
       PERIODO,
     );
     const groups = groupFriendMatches(deTipo(matches, "flight"));
     const segments = buildMonthSegments(groups, {
-      peopleCount: 2,
+      peopleCount: 3,
       timeZone: "Europe/Madrid",
     }).get("2026-12-10");
 
@@ -885,11 +888,12 @@ describe("agrupado de tarjetas", () => {
       people: [
         { id: "me", username: "Tú" },
         { id: "f1", username: "Pedro" },
+        { id: "f2", username: "Alfonso" },
       ],
     });
   });
 
-  it("mantiene el vuelo compartido por una pareja si la tercera persona no coincide en horario", () => {
+  it("no muestra el vuelo compartido por una pareja si la tercera persona no coincide", () => {
     const eventoVuelo = (id, inicio, fin) => ({
       id,
       day: 12,
@@ -928,8 +932,7 @@ describe("agrupado de tarjetas", () => {
       PERIODO,
     );
     const enVuelo = deTipo(matches, "flight");
-    expect(enVuelo).toHaveLength(1);
-    expect(enVuelo[0].participants.map((person) => person.username)).toEqual(["Tú", "ana"]);
+    expect(enVuelo).toHaveLength(0);
   });
 
   it("reconoce simuladores con misma identificación, descripción y horario", () => {
