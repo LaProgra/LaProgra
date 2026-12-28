@@ -902,6 +902,35 @@ describe("agrupado de tarjetas", () => {
       expect.objectContaining({ kind: "freetime", start: 0, end: 405, all: true }),
       expect.objectContaining({ kind: "freetime", start: 1380, end: 1440, all: true }),
     ]));
+
+    // El calendario propio carga también meses anteriores como contexto. Un
+    // evento sin horas del 19 de noviembre no puede bloquear el 19 de diciembre
+    // al comparar a Pedro con Alfonso; el RPC de amistades solo trae diciembre,
+    // así que si no se filtra el mes el resultado depende de quién consulta.
+    const pedroConContextoPrevio = [
+      ...pedro,
+      {
+        id: "pedro-november-19-work",
+        day: 19,
+        month: 11,
+        year: 2026,
+        type: "duty",
+        label: "Día trabajado en noviembre",
+      },
+    ];
+    const reverseMatches = compareFriendSchedules(
+      pedroConContextoPrevio,
+      [{ id: "alfonso", username: "Alfonso", base: "MAD", events: alfonso }],
+      { ...PERIODO, baseIata: "MAD" },
+    );
+    const reverseSegments = buildMonthSegments(groupFriendMatches(reverseMatches), {
+      peopleCount: 2,
+      timeZone: "Europe/Madrid",
+    }).get("2026-12-19");
+    expect(reverseSegments).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "freetime", start: 0, end: 405, all: true }),
+      expect.objectContaining({ kind: "freetime", start: 1380, end: 1440, all: true }),
+    ]));
   });
 
   it("extiende el violeta por los huecos de una línea de vuelos compartida", () => {

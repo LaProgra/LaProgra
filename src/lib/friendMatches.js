@@ -274,6 +274,16 @@ function airportPresences(user, periodStart, periodEnd) {
   return presences;
 }
 
+function eventInCalendarMonth(event, year, month) {
+  const eventYear = event?.year;
+  const eventMonth = event?.month;
+  const hasYear = eventYear !== undefined && eventYear !== null && eventYear !== "";
+  const hasMonth = eventMonth !== undefined && eventMonth !== null && eventMonth !== "";
+  if (hasYear && Number(eventYear) !== year) return false;
+  if (hasMonth && Number(eventMonth) !== month) return false;
+  return true;
+}
+
 /**
  * Huecos libres de cada día del mes.
  *
@@ -297,6 +307,7 @@ function freeSlotsOf(user, year, month, timeZone) {
     // Un día sin horas (un descanso mal marcado, un evento de solo `day`) no
     // dice cuándo ocupa: se trata como el día entero, que es lo conservador.
     if (!event.startsAt) {
+      if (!eventInCalendarMonth(event, year, month)) return;
       const day = Number(event.day);
       if (Number.isFinite(day)) {
         busyByDay.set(day, [{ startAt: -Infinity, endAt: Infinity }]);
@@ -425,6 +436,7 @@ function freeSpansOf(user, year, month, timeZone) {
   (user.events || []).forEach((event) => {
     if (!isWorkEvent(event)) return;
     if (!event.startsAt) {
+      if (!eventInCalendarMonth(event, year, month)) return;
       const day = Number(event.day);
       if (!Number.isFinite(day)) return;
       ocupado.push({
@@ -497,12 +509,14 @@ function freeDaysOf(user, year, month, timeZone) {
   // Se adjuntan los eventos del día que no son de trabajo, para poder decir
   // "libre (vacaciones)" en vez de un número pelado.
   (user.events || []).forEach((event) => {
-    if (isWorkEvent(event)) return;
+    if (isWorkEvent(event) || !eventInCalendarMonth(event, year, month)) return;
     // Los eventos de descanso del importador no traen hora: solo `day`. Sin
     // este caso acabarían todos en el día 1.
-    const day = event.startsAt
-      ? getDateInTimeZone(timeZone, event.startsAt).day
-      : Number(event.day);
+    const date = event.startsAt
+      ? getDateInTimeZone(timeZone, event.startsAt)
+      : null;
+    if (date && (date.year !== year || date.month !== month)) return;
+    const day = date?.day ?? Number(event.day);
     if (libres.has(day)) libres.get(day).push(event);
   });
   return libres;
@@ -966,6 +980,7 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
         const descansos = people.flatMap(({ user }) =>
           (user.events || []).filter(
             (event) =>
+              eventInCalendarMonth(event, year, month) &&
               !isWorkEvent(event) && Number(event.day) === visible[0].day,
           ),
         );
@@ -983,6 +998,7 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
           const propias = (user.events || [])
             .filter(
               (event) =>
+                eventInCalendarMonth(event, year, month) &&
                 !isWorkEvent(event) && Number(event.day) === visible[0].day,
             )
             .map((event) => String(event.label || "").trim())
@@ -1041,6 +1057,7 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
             event:
               (user.events || []).find(
                 (event) =>
+                  eventInCalendarMonth(event, year, month) &&
                   !isWorkEvent(event) && Number(event.day) === visible[0].day,
               ) || null,
             at: new Date(gap.startAt).toISOString(),
