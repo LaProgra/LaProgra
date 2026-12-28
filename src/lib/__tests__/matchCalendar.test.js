@@ -7,6 +7,7 @@ import {
   minutosDelDia,
   summarizeDay,
 } from "../matchCalendar";
+import { groupFriendMatches } from "../friendMatches";
 
 /* El calendario de coincidencias: los mismos datos que la lista, colocados en
  * la rejilla del mes. Lo que se prueba aquí es la colocación, no el cálculo de
@@ -43,6 +44,61 @@ const conParticipantes = (localDate, startAt, endAt, participants) => ({
 });
 
 describe("colocar coincidencias en el día", () => {
+  it("no atribuye a todos los participantes la coincidencia de una pareja", () => {
+    const matches = [
+      {
+        type: "same_flight",
+        locationType: "flight",
+        flightNumber: "IB100",
+        route: "MAD-BCN",
+        localDate: "2026-12-02",
+        startedAt: "2026-12-02T08:00:00Z",
+        endedAt: "2026-12-02T09:00:00Z",
+        participants: [
+          { id: "pedro", username: "Pedro" },
+          { id: "alfonso", username: "Alfonso" },
+        ],
+      },
+      {
+        type: "same_flight",
+        locationType: "flight",
+        flightNumber: "IB100",
+        route: "MAD-BCN",
+        localDate: "2026-12-02",
+        startedAt: "2026-12-02T11:00:00Z",
+        endedAt: "2026-12-02T12:00:00Z",
+        participants: [
+          { id: "me", username: "Tú" },
+          { id: "pedro", username: "Pedro" },
+        ],
+      },
+    ];
+    const groups = groupFriendMatches(matches);
+    const segments = buildMonthSegments(groups, {
+      peopleCount: 3,
+      timeZone: "Europe/Madrid",
+    }).get("2026-12-02");
+
+    expect(groups).toHaveLength(1);
+    expect(segments).toHaveLength(2);
+    expect(segments[0]).toMatchObject({
+      people: [
+        { id: "pedro", username: "Pedro" },
+        { id: "alfonso", username: "Alfonso" },
+      ],
+      intensity: 2 / 3,
+      all: false,
+    });
+    expect(segments[1]).toMatchObject({
+      people: [
+        { id: "me", username: "Tú" },
+        { id: "pedro", username: "Pedro" },
+      ],
+      intensity: 2 / 3,
+      all: false,
+    });
+  });
+
   it("un rato de la mañana ocupa su franja, no el día entero", () => {
     const segmentos = buildMonthSegments(
       [
