@@ -889,7 +889,7 @@ export function CalendarView({
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={{ type: "spring", damping: 28, stiffness: 300 }}
-            className="fixed inset-x-0 bottom-0 z-50 rounded-t-[28px] bg-white p-5 pb-[max(24px,env(safe-area-inset-bottom))] shadow-2xl dark:bg-[#181B20] sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-[380px] sm:rounded-[24px]"
+            className="fixed inset-x-0 bottom-0 z-50 max-h-[calc(100dvh-24px)] overflow-y-auto rounded-t-[28px] bg-white p-5 pb-[max(24px,env(safe-area-inset-bottom))] shadow-2xl dark:bg-[#181B20] sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-[380px] sm:rounded-[24px]"
           >
             <div className="mx-auto mb-5 h-1 w-10 rounded-full bg-slate-200 dark:bg-white/15 sm:hidden" />
             <div className="flex items-start justify-between">
@@ -940,29 +940,6 @@ export function CalendarView({
                 <X size={18} />
               </button>
             </div>
-            {!readOnly && selected.source === "manual" && selected.ownerId === currentUserId && (
-              <div className="mt-5 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingManualEvent(selected);
-                    setSelected(null);
-                  }}
-                  className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-[12px] bg-blue-50 px-3 text-sm font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-200"
-                >
-                  <Pencil size={16} />Editar
-                </button>
-                <button
-                  type="button"
-                  onClick={deleteSelectedManualEvent}
-                  disabled={deletingManualEvent}
-                  className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-[12px] bg-red-50 px-3 text-sm font-semibold text-red-700 disabled:opacity-60 dark:bg-red-950/30 dark:text-red-200"
-                >
-                  <Trash2 size={16} />{deletingManualEvent ? "Eliminando…" : "Eliminar"}
-                </button>
-              </div>
-            )}
-            {deleteManualError && <p role="alert" className="mt-2 text-sm text-red-600">{deleteManualError}</p>}
             <div className="mt-6 space-y-4">
               <div className="flex items-center gap-3">
                 <Clock3 size={18} className="text-slate-400" />
@@ -1015,6 +992,29 @@ export function CalendarView({
                 {zonaGalleta}
               </p>
             </div>
+            {deleteManualError && <p role="alert" className="mt-4 text-sm text-red-600">{deleteManualError}</p>}
+            {!readOnly && selected.source === "manual" && selected.ownerId === currentUserId && (
+              <div className="mt-5 flex justify-end gap-2 border-t border-black/[.06] pt-3 dark:border-white/[.08]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingManualEvent(selected);
+                    setSelected(null);
+                  }}
+                  className="inline-flex h-8 items-center justify-center gap-1.5 rounded-[10px] border border-black/[.08] px-3 text-xs font-semibold text-slate-700 transition hover:bg-black/[.04] dark:border-white/[.1] dark:text-slate-200 dark:hover:bg-white/[.06]"
+                >
+                  <Pencil size={14} />Editar
+                </button>
+                <button
+                  type="button"
+                  onClick={deleteSelectedManualEvent}
+                  disabled={deletingManualEvent}
+                  className="inline-flex h-8 items-center justify-center gap-1.5 rounded-[10px] bg-red-50 px-3 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-60 dark:bg-red-950/30 dark:text-red-200 dark:hover:bg-red-950/50"
+                >
+                  <Trash2 size={14} />{deletingManualEvent ? "Eliminando…" : "Eliminar"}
+                </button>
+              </div>
+            )}
           </motion.aside>
         </>
       )}
