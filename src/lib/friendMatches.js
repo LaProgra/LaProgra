@@ -534,11 +534,22 @@ function freeDaysOf(user, year, month, timeZone) {
  * @param {number} options.year
  * @param {string} [options.baseIata] base de la persona (no se usa para inventar presencia)
  * @param {string} [options.timeZone]
+ * @param {Set<string>|string[]} [options.restCodes] etiquetas propias que el usuario ha marcado como descanso
  * @returns {object[]} coincidencias, ordenadas por fecha
  */
 export function compareFriendSchedules(currentEvents, friendUsers, options = {}) {
   const { month, year } = options;
   const timeZone = options.timeZone || "Europe/Madrid";
+  const restCodes = new Set(
+    Array.from(options.restCodes || []).map((label) =>
+      String(label || "").trim().toLocaleUpperCase("es"),
+    ),
+  );
+  const ownEvents = (currentEvents || []).map((event) =>
+    restCodes.has(String(event.label || "").trim().toLocaleUpperCase("es"))
+      ? { ...event, type: "rest" }
+      : event,
+  );
   const periodStart = new Date(
     zonedDateTimeToUtc({ year, month, day: 1 }, "00:00", timeZone),
   ).getTime();
@@ -552,7 +563,7 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
   ).getTime();
 
   const users = [
-    { id: "me", username: "Tú", base: options.baseIata, events: currentEvents || [] },
+    { id: "me", username: "Tú", base: options.baseIata, events: ownEvents },
     ...(friendUsers || []),
   ];
   const people = users.map((user) => ({

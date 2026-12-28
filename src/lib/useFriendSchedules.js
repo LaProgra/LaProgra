@@ -80,6 +80,7 @@ export function useSharedMatches({
   year,
   baseIata,
   timeZone,
+  restCodes = new Set(),
   mode = "all",
 }) {
   const matches = useMemo(
@@ -90,8 +91,9 @@ export function useSharedMatches({
         year,
         baseIata,
         timeZone,
+        restCodes,
       }),
-    [myEvents, scheduleUsers, mode, month, year, baseIata, timeZone],
+    [myEvents, scheduleUsers, mode, month, year, baseIata, timeZone, restCodes],
   );
 
   const groups = useMemo(() => groupFriendMatches(matches), [matches]);
