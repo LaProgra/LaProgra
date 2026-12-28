@@ -284,6 +284,19 @@ function eventInCalendarMonth(event, year, month) {
   return true;
 }
 
+function dayOffLabel(event) {
+  const label = String(event?.label || "").trim();
+  // A timed, one-letter code (such as Iberia's F - FRANCO SERVICIO) can be
+  // classified as a rest code and make the whole day free. Once it contributes
+  // to a full-day match, the shorthand adds no useful description.
+  const isTimedRestCode =
+    event?.type === "rest" &&
+    event.startsAt &&
+    event.endsAt &&
+    /^[A-Z]$/i.test(label);
+  return isTimedRestCode ? "" : label;
+}
+
 /**
  * Huecos libres de cada día del mes.
  *
@@ -708,13 +721,18 @@ export function compareFriendSchedules(currentEvents, friendUsers, options = {})
         timeZone,
       ),
     ).getTime();
-    const labels = [...new Set(entry.events.map((event) => String(event.label || "").trim()).filter(Boolean))];
+    const labels = [...new Set(entry.events.map(dayOffLabel).filter(Boolean))];
     // Igual que en el rato libre: cada etiqueta tiene dueño.
     const labelsByUser = {};
     entry.users.forEach((user) => {
       const propias = (user.events || [])
-        .filter((event) => !isWorkEvent(event) && Number(event.day) === day)
-        .map((event) => String(event.label || "").trim())
+        .filter(
+          (event) =>
+            eventInCalendarMonth(event, year, month) &&
+            !isWorkEvent(event) &&
+            Number(event.day) === day,
+        )
+        .map(dayOffLabel)
         .filter(Boolean);
       if (propias.length) labelsByUser[user.id] = [...new Set(propias)];
     });

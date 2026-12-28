@@ -881,6 +881,11 @@ describe("agrupado de tarjetas", () => {
           all: true,
         }),
       ]);
+      const dayOff = matches.find(
+        (match) => match.locationType === "dayoff" && match.day === 18,
+      );
+      expect(dayOff.labels).not.toContain("F");
+      expect(Object.values(dayOff.labelsByUser || {}).flat()).not.toContain("F");
     });
   });
 

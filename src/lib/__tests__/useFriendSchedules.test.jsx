@@ -47,10 +47,10 @@ function Harness(props) {
 }
 
 describe("agendas de amistades seleccionadas", () => {
-  it("actualiza el calendario al volver a la pestaña después de una reimportación", async () => {
-    loadFriendSchedule
-      .mockResolvedValueOnce([{ id: "friend", username: "Alfonso", events: [] }])
-      .mockResolvedValueOnce([{ id: "friend", username: "Alfonso", events: [{ day: 19 }] }]);
+  it("no vuelve a cargar las agendas al recuperar el foco de la pestaña", async () => {
+    loadFriendSchedule.mockResolvedValue([
+      { id: "friend", username: "Alfonso", events: [] },
+    ]);
 
     await React.act(async () => {
       root = createRoot(document.getElementById("root"));
@@ -70,7 +70,21 @@ describe("agendas de amistades seleccionadas", () => {
       await Promise.resolve();
     });
 
-    expect(loadFriendSchedule).toHaveBeenCalledTimes(2);
-    expect(result.scheduleUsers[0].events).toEqual([{ day: 19 }]);
+    expect(loadFriendSchedule).toHaveBeenCalledTimes(1);
+    expect(result.scheduleUsers[0].events).toEqual([]);
+
+    await React.act(async () => root.unmount());
+    await React.act(async () => {
+      root = createRoot(document.getElementById("root"));
+      root.render(React.createElement(Harness, {
+        friendIds: ["friend"],
+        month: 12,
+        year: 2026,
+      }));
+      await Promise.resolve();
+    });
+
+    expect(loadFriendSchedule).toHaveBeenCalledTimes(1);
+    expect(result.scheduleUsers[0].events).toEqual([]);
   });
 });
