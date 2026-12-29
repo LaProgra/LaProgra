@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   CalendarHeart,
   Check,
-  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CircleAlert,
   MapPin,
   Moon,
@@ -45,7 +46,7 @@ export function SettingsView({
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState("");
   const [paletteError, setPaletteError] = useState("");
-  const paletteMenuRef = useRef(null);
+  const [savingPalette, setSavingPalette] = useState(false);
   const [editing, setEditing] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState(false);
   const [username, setUsername] = useState(profile.username);
@@ -75,6 +76,28 @@ export function SettingsView({
       return;
     }
     setEditing(false);
+  };
+
+  const changeActivityPalette = async (direction) => {
+    if (savingPalette) return;
+    const paletteCount = ACTIVITY_PALETTES.length;
+    const nextPalette = (activityPalette + direction + paletteCount) % paletteCount;
+    setPaletteError("");
+    setSavingPalette(true);
+    try {
+      await onActivityPaletteChange?.(nextPalette);
+    } catch (error) {
+      setPaletteError(error.message || "No se pudo guardar la paleta.");
+    } finally {
+      setSavingPalette(false);
+    }
+  };
+
+  const handlePaletteKeyDown = (event) => {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      void changeActivityPalette(event.key === "ArrowLeft" ? -1 : 1);
+    }
   };
 
   return (
@@ -264,47 +287,45 @@ export function SettingsView({
                     </p>
                   </div>
                 </div>
-                <details ref={paletteMenuRef} className="relative mt-4">
-                  <summary
-                    aria-label={`Paleta seleccionada: ${ACTIVITY_PALETTES[activityPalette]?.label || ACTIVITY_PALETTES[0].label}. Cambiar paleta`}
-                    className="flex min-h-12 cursor-pointer list-none items-center justify-between rounded-xl border border-black/[.08] px-3 py-2 transition hover:bg-slate-50 dark:border-white/[.1] dark:hover:bg-white/[.05] [&::-webkit-details-marker]:hidden"
+                <div
+                  role="group"
+                  aria-label="Selector de paleta de actividades"
+                  onKeyDown={handlePaletteKeyDown}
+                  className="mt-4 inline-flex items-center gap-1 rounded-full border border-black/[.07] bg-slate-50/80 p-1 dark:border-white/[.1] dark:bg-white/[.035]"
+                >
+                  <button
+                    type="button"
+                    aria-label="Paleta anterior"
+                    disabled={savingPalette}
+                    onClick={() => void changeActivityPalette(-1)}
+                    className="grid h-8 w-8 place-items-center rounded-full text-slate-500 transition hover:bg-white hover:text-slate-900 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-wait disabled:opacity-50 dark:text-slate-400 dark:hover:bg-white/[.08] dark:hover:text-white"
                   >
-                    <span className="flex gap-1.5" aria-hidden="true">
-                      {(ACTIVITY_PALETTES[activityPalette] || ACTIVITY_PALETTES[0]).colors.map((color) => (
-                        <span key={color} className="h-5 w-5 rounded-full border border-black/10" style={{ backgroundColor: color }} />
-                      ))}
-                    </span>
-                    <ChevronDown size={16} aria-hidden="true" className="text-slate-400" />
-                  </summary>
-                  <div role="radiogroup" aria-label="Paleta de actividades" className="absolute left-0 right-0 z-30 mt-1.5 grid gap-1 rounded-xl border border-black/[.08] bg-white p-1.5 shadow-lg dark:border-white/[.1] dark:bg-[#1B1F23]">
-                    {ACTIVITY_PALETTES.map((palette, index) => (
-                      <button
-                        key={palette.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={activityPalette === index}
-                        aria-label={palette.label}
-                        onClick={async () => {
-                          setPaletteError("");
-                          try {
-                            await onActivityPaletteChange?.(index);
-                          } catch (error) {
-                            setPaletteError(error.message || "No se pudo guardar la paleta.");
-                          } finally {
-                            if (paletteMenuRef.current) paletteMenuRef.current.open = false;
-                          }
-                        }}
-                        className={`flex min-h-11 items-center rounded-lg px-3 transition hover:bg-slate-50 dark:hover:bg-white/[.06] ${activityPalette === index ? "ring-2 ring-blue-500" : ""}`}
-                      >
-                        <span className="flex gap-1.5" aria-hidden="true">
-                          {palette.colors.map((color) => (
-                            <span key={color} className="h-5 w-5 rounded-full border border-black/10" style={{ backgroundColor: color }} />
-                          ))}
-                        </span>
-                      </button>
+                    <ChevronLeft size={17} aria-hidden="true" />
+                  </button>
+                  <span
+                    role="img"
+                    aria-label="Colores de la selección actual"
+                    className="flex items-center gap-1.5 px-1.5"
+                  >
+                    {(ACTIVITY_PALETTES[activityPalette] || ACTIVITY_PALETTES[0]).colors.map((color) => (
+                      <span
+                        key={color}
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5 rounded-full border border-black/10 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)]"
+                        style={{ backgroundColor: color }}
+                      />
                     ))}
-                  </div>
-                </details>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Paleta siguiente"
+                    disabled={savingPalette}
+                    onClick={() => void changeActivityPalette(1)}
+                    className="grid h-8 w-8 place-items-center rounded-full text-slate-500 transition hover:bg-white hover:text-slate-900 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-wait disabled:opacity-50 dark:text-slate-400 dark:hover:bg-white/[.08] dark:hover:text-white"
+                  >
+                    <ChevronRight size={17} aria-hidden="true" />
+                  </button>
+                </div>
                 {paletteError && <p role="alert" className="mt-2 text-xs text-red-600">{paletteError}</p>}
               </div>
             </section>
