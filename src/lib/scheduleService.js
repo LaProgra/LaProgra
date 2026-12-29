@@ -33,7 +33,7 @@ export async function saveProfile(userId, profile) {
     public_calendar_enabled: profile.publicCalendarEnabled === true,
     show_rest_day_events: profile.showRestDayEvents === true,
     activity_palette: Number.isInteger(profile.activityPalette)
-      ? Math.max(0, Math.min(2, profile.activityPalette))
+      ? Math.max(0, Math.min(4, profile.activityPalette))
       : 0,
     friend_activity_colors: sanitizeFriendActivityColors(profile.friendActivityColors),
   });
@@ -84,7 +84,7 @@ export async function loadProfile(userId) {
   return {
     ...profile,
     activityPalette: Number.isInteger(activity_palette)
-      ? Math.max(0, Math.min(2, activity_palette))
+      ? Math.max(0, Math.min(4, activity_palette))
       : 0,
     friendActivityColors: sanitizeFriendActivityColors(friend_activity_colors),
     hasPublicCalendarPin: has_public_calendar_pin === true,
