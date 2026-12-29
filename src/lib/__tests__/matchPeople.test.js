@@ -94,4 +94,13 @@ describe("el color de cada persona", () => {
   it("un desconocido no revienta: cae en el primer color", () => {
     expect(buildColorFor([{ id: "me" }])("fantasma")).toBe(personPalette[0]);
   });
+
+  it("permite sobrescribir el color de las actividades de una amistad", () => {
+    const colorFor = buildColorFor(
+      [{ id: "me" }, { id: "f1" }],
+      { f1: "#123abc", f2: "rgb(0,0,0)" },
+    );
+    expect(colorFor("f1")).toBe("#123abc");
+    expect(colorFor("f2")).toBe(personPalette[0]);
+  });
 });

@@ -78,6 +78,15 @@ describe("el conmutador aparece cuando hay a quién mirar", () => {
     expect(html).not.toContain("Actividades");
   });
 
+  it("ofrece escoger una paleta cuando se ven solo actividades propias", () => {
+    const solo = calendario({ friends: [amistades[0]], friendIds: [] });
+    const conAmiga = calendario({ friends: [amistades[0]], friendIds: ["f1"] });
+
+    expect(solo).toContain("Elegir paleta de colores para mis actividades");
+    expect(solo).toContain("Paleta 1");
+    expect(conAmiga).not.toContain("Elegir paleta de colores para mis actividades");
+  });
+
   it("con una amistad aparece el conmutador", () => {
     const html = calendario({ friends: [amistades[0]], friendIds: ["f1"] });
     expect(html).toContain("Coincidencias");

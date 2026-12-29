@@ -17,6 +17,7 @@ export function FriendPicker({
   friends = [],
   selectedIds = [],
   onChange,
+  colorFor: colorForProp,
   className = "",
   open: openProp,
   onOpenChange,
@@ -48,10 +49,11 @@ export function FriendPicker({
 
   // El color sale de la lista completa, no de lo elegido: así un nombre no
   // cambia de color al desmarcar al de al lado.
-  const colorFor = useMemo(
+  const defaultColorFor = useMemo(
     () => buildColorFor([{ id: "me" }, ...friends]),
     [friends],
   );
+  const colorFor = colorForProp || defaultColorFor;
 
   if (friends.length === 0) return null;
 
@@ -138,7 +140,8 @@ export function FriendPicker({
                 </span>
                 <span
                   aria-hidden="true"
-                  className={`h-2 w-2 shrink-0 rounded-full ${colorFor(friend.id).dot}`}
+                  className={`h-2 w-2 shrink-0 rounded-full ${typeof colorFor(friend.id) === "string" ? "" : colorFor(friend.id).dot}`}
+                  style={typeof colorFor(friend.id) === "string" ? { backgroundColor: colorFor(friend.id) } : undefined}
                 />
                 <span className="truncate font-semibold">
                   @{friend.username}

@@ -58,6 +58,51 @@ describe("el panel de Amigos", () => {
     container.remove();
   });
 
+  it("permite elegir el color de las actividades de una amistad desde su menú", async () => {
+    services.loadFriendships.mockResolvedValue({
+      friends: [{ id: "f1", username: "ana", base: "MAD" }],
+      received: [],
+      sent: [],
+    });
+    const onColorChange = vi.fn().mockResolvedValue(undefined);
+
+    await act(async () => {
+      root.render(
+        React.createElement(FriendsPanel, {
+          profile: { username: "yo" },
+          friendActivityColors: {},
+          onFriendActivityColorChange: onColorChange,
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const menuButton = container.querySelector('button[aria-label="Más opciones de @ana"]');
+    await act(async () => {
+      menuButton.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    const colorMenuItem = [...container.querySelectorAll('[role="menuitem"]')].find((item) =>
+      item.textContent.includes("Color de sus actividades"),
+    );
+    expect(colorMenuItem).toBeTruthy();
+
+    await act(async () => {
+      colorMenuItem.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    });
+    const colorInput = container.querySelector('input[type="color"]');
+    expect(colorInput).toBeTruthy();
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(
+      colorInput,
+      "#123abc",
+    );
+    await act(async () => {
+      colorInput.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      colorInput.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(onColorChange).toHaveBeenCalledWith("f1", "#123abc");
+  });
+
   it("abre el modal de añadir amistad sin provocar un error de render", async () => {
     await act(async () => {
       root.render(

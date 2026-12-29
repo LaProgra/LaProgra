@@ -29,6 +29,8 @@ vi.mock("../supabaseClient", () => {
         include_manual_events_in_pdf: true,
         public_calendar_enabled: true,
         show_rest_day_events: false,
+        activity_palette: 2,
+        friend_activity_colors: { f1: "#abcdef" },
         has_public_calendar_pin: true,
       },
       error: null,
@@ -67,12 +69,16 @@ describe("el PIN no viaja al cliente", () => {
     expect(select.columns).not.toContain("public_calendar_pin_salt");
     expect(select.columns).not.toBe("*");
     expect(select.columns).toContain("has_public_calendar_pin");
+    expect(select.columns).toContain("activity_palette");
+    expect(select.columns).toContain("friend_activity_colors");
   });
 
   it("loadProfile devuelve un booleano, no el hash", async () => {
     const profile = await loadProfile("u1");
 
     expect(profile.hasPublicCalendarPin).toBe(true);
+    expect(profile.activityPalette).toBe(2);
+    expect(profile.friendActivityColors).toEqual({ f1: "#abcdef" });
     expect(profile).not.toHaveProperty("public_calendar_pin_hash");
     expect(profile).not.toHaveProperty("has_public_calendar_pin");
   });
@@ -90,6 +96,18 @@ describe("el PIN no viaja al cliente", () => {
     const escritura = calls.find((call) => call.op === "upsert");
     expect(escritura.payload).not.toHaveProperty("public_calendar_pin_hash");
     expect(JSON.stringify(escritura.payload)).not.toContain("hash-colado");
+  });
+
+  it("guarda la paleta propia y solo colores hexadecimales de amistades", async () => {
+    await saveProfile("u1", {
+      username: "bea",
+      activityPalette: 2,
+      friendActivityColors: { f1: "#abcdef", f2: "red" },
+    });
+
+    const escritura = calls.find((call) => call.op === "upsert");
+    expect(escritura.payload.activity_palette).toBe(2);
+    expect(escritura.payload.friend_activity_colors).toEqual({ f1: "#abcdef" });
   });
 
   it("el PIN se manda a la RPC, no un hash", async () => {
