@@ -4,6 +4,7 @@ import {
   DAY_MINUTES,
   buildDayTimeline,
   buildMonthSegments,
+  getCalendarGridMonths,
   minutosDelDia,
   summarizeDay,
 } from "../matchCalendar";
@@ -41,6 +42,17 @@ const raton = (startAt, endAt, localDate) => {
 const conParticipantes = (localDate, startAt, endAt, participants) => ({
   ...raton(startAt, endAt, localDate),
   participants,
+});
+
+describe("meses visibles en la cuadrícula mensual", () => {
+  it("incluye solo los meses adyacentes que aportan celdas", () => {
+    expect(getCalendarGridMonths(12, 2026)).toEqual([
+      { month: 11, year: 2026 },
+      { month: 12, year: 2026 },
+      { month: 1, year: 2027 },
+    ]);
+    expect(getCalendarGridMonths(2, 2021)).toEqual([{ month: 2, year: 2021 }]);
+  });
 });
 
 describe("colocar coincidencias en el día", () => {

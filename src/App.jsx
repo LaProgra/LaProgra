@@ -40,6 +40,7 @@ import {
   visiblePeople,
 } from "./lib/matchPeople";
 import { getDisplayTimeZone } from "./lib/timeZone";
+import { getCalendarGridMonths } from "./lib/matchCalendar";
 import { PublicCalendar } from "./screens/publicCalendar";
 import { FreeDaysView } from "./screens/app/freeDaysView";
 
@@ -397,6 +398,10 @@ export default function App() {
     [matchFriendIds, friends],
   );
 
+  const matchPeriods = useMemo(
+    () => getCalendarGridMonths(schedulePeriod.month, schedulePeriod.year),
+    [schedulePeriod.month, schedulePeriod.year],
+  );
   const {
     scheduleUsers: matchScheduleUsers,
     loading: matchScheduleLoading,
@@ -404,6 +409,7 @@ export default function App() {
     friendIds: matchFriendIdsEfectivos,
     month: schedulePeriod.month,
     year: schedulePeriod.year,
+    periods: matchPeriods,
   });
 
   // La zona en la que se pinta el calendario. Va antes de las coincidencias
@@ -441,6 +447,7 @@ export default function App() {
   const { groups: matchGroups } = useSharedMatches({
     myEvents,
     scheduleUsers: amistadesSeleccionadas,
+    periods: matchPeriods,
     month: schedulePeriod.month,
     year: schedulePeriod.year,
     baseIata: profile.base,

@@ -11,19 +11,23 @@ const friendScheduleCache = new Map();
  * Vive fuera de la vista para mantener en un solo lugar la carga de agendas y
  * la construcción de coincidencias, evitando repetir reglas entre pantallas.
  *
- * No pide nada hasta que hay amistades y conserva cinco minutos la respuesta
- * por combinación de amistades y mes, para no repetir cargas al volver.
+ * No pide nada hasta que hay amistades; carga los períodos visibles y conserva
+ * cinco minutos la respuesta por combinación de amistades y períodos.
  */
-export function useFriendSchedules({ friendIds = [], month, year }) {
+export function useFriendSchedules({ friendIds = [], month, year, periods }) {
   const [scheduleUsers, setScheduleUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // La clave identifica la combinación pedida: amistades + mes. Cambiarla
-  // vuelve a pedir; repetirla no.
+  // La clave identifica amistades y los meses que aportan celdas visibles.
+  const requestedPeriods = periods?.length ? periods : [{ month, year }];
+  const periodsKey = requestedPeriods
+    .map(({ month: periodMonth, year: periodYear }) => `${periodYear}-${periodMonth}`)
+    .sort()
+    .join(",");
   const key = useMemo(
-    () => `${[...friendIds].sort().join(",")}|${year}-${month}`,
-    [friendIds, month, year],
+    () => `${[...friendIds].sort().join(",")}|${periodsKey}`,
+    [friendIds, periodsKey],
   );
 
   useEffect(() => {
@@ -44,9 +48,31 @@ export function useFriendSchedules({ friendIds = [], month, year }) {
     let cancelled = false;
     setLoading(true);
     setError("");
-    loadFriendSchedule(friendIds, month, year)
-      .then((users) => {
-        const schedules = users || [];
+    Promise.all(
+      requestedPeriods.map(({ month: periodMonth, year: periodYear }) =>
+        loadFriendSchedule(friendIds, periodMonth, periodYear),
+      ),
+    )
+      .then((periodUsers) => {
+        const usersById = new Map();
+        periodUsers.flat().forEach((user) => {
+          if (!usersById.has(user.id)) {
+            usersById.set(user.id, { ...user, events: [] });
+          }
+          const merged = usersById.get(user.id);
+          const eventKeyOf = (event) =>
+            event.id ||
+            `${event.year}-${event.month}-${event.day}-${event.startsAt || event.label}`;
+          const eventsById = new Map(
+            merged.events.map((event) => [eventKeyOf(event), event]),
+          );
+          (user.events || []).forEach((event) => {
+            const eventKey = eventKeyOf(event);
+            if (!eventsById.has(eventKey)) eventsById.set(eventKey, event);
+          });
+          merged.events = [...eventsById.values()];
+        });
+        const schedules = [...usersById.values()];
         friendScheduleCache.set(key, { users: schedules, loadedAt: Date.now() });
         if (!cancelled) setScheduleUsers(schedules);
       })
@@ -62,7 +88,7 @@ export function useFriendSchedules({ friendIds = [], month, year }) {
     return () => {
       cancelled = true;
     };
-    // `key` ya resume amistades, mes y año.
+    // `key` ya resume amistades y los períodos pedidos.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
@@ -70,7 +96,7 @@ export function useFriendSchedules({ friendIds = [], month, year }) {
 }
 
 /**
- * Las coincidencias del mes, agrupadas.
+ * Las coincidencias de los períodos visibles, agrupadas.
  *
  * Aplica las mismas reglas de negocio (mismo sitio, firma, umbrales) cada vez
  * que el calendario construye coincidencias para las amistades elegidas.
@@ -78,6 +104,7 @@ export function useFriendSchedules({ friendIds = [], month, year }) {
 export function useSharedMatches({
   myEvents = [],
   scheduleUsers = [],
+  periods,
   month,
   year,
   baseIata,
@@ -85,18 +112,19 @@ export function useSharedMatches({
   restCodes = new Set(),
   mode = "all",
 }) {
-  const matches = useMemo(
-    () =>
+  const matches = useMemo(() => {
+    const comparisonPeriods = periods?.length ? periods : [{ month, year }];
+    return comparisonPeriods.flatMap((period) =>
       compareFriendSchedules(myEvents, scheduleUsers, {
         mode,
-        month,
-        year,
+        month: period.month,
+        year: period.year,
         baseIata,
         timeZone,
         restCodes,
       }),
-    [myEvents, scheduleUsers, mode, month, year, baseIata, timeZone, restCodes],
-  );
+    );
+  }, [myEvents, scheduleUsers, mode, month, year, periods, baseIata, timeZone, restCodes]);
 
   const groups = useMemo(() => groupFriendMatches(matches), [matches]);
 
