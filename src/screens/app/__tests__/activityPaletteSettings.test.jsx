@@ -32,9 +32,19 @@ describe("paleta de actividades en Ajustes", () => {
       }),
     );
 
+    const document = new JSDOM(html).window.document;
+    const details = document.querySelector("details");
+    const summary = details.querySelector("summary");
+    const options = [...details.querySelectorAll('[role="radio"]')];
+
     expect(html).toContain("Colores de actividades");
-    expect(html).toContain('aria-label="Paleta 5"');
-    expect(html).toContain('role="radio" aria-checked="true" aria-label="Paleta 4"');
-    expect(html).toContain("#fefae0");
+    expect(details).toBeTruthy();
+    expect(summary.textContent.trim()).toBe("");
+    expect(summary.querySelectorAll('[style*="background-color"]').length).toBe(5);
+    expect(options).toHaveLength(5);
+    expect(options.every((option) => option.textContent.trim() === "")).toBe(true);
+    expect(options[3].getAttribute("aria-checked")).toBe("true");
+    expect(options[3].getAttribute("aria-label")).toBe("Paleta 4");
+    expect(options[3].innerHTML).toContain("#fefae0");
   });
 });

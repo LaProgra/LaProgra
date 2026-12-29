@@ -47,7 +47,7 @@ const focusRing =
 const cardClass =
   "rounded-[24px] border border-black/[.07] bg-white p-5 dark:border-white/[.1] dark:bg-[#14171A]";
 
-function Avatar({ username, palette, size = "md" }) {
+function Avatar({ username, palette, size = "md", color }) {
   const sizes = {
     xs: "h-5 w-5 text-[9px]",
     sm: "h-7 w-7 text-[11px]",
@@ -57,6 +57,7 @@ function Avatar({ username, palette, size = "md" }) {
     <span
       aria-hidden="true"
       className={`grid shrink-0 place-items-center rounded-full font-semibold ${sizes[size]} ${palette.avatar}`}
+      style={color ? { backgroundColor: color } : undefined}
     >
       {initialsOf(username)}
     </span>
@@ -531,7 +532,11 @@ function FriendsScreen({
                     removing === friend.id ? "opacity-50" : ""
                   }`}
                 >
-                  <Avatar username={friend.username} palette={palette} />
+                  <Avatar
+                    username={friend.username}
+                    palette={palette}
+                    color={friendActivityColors[friend.id]}
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">
                       @{friend.username}
