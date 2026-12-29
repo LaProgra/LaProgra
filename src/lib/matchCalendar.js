@@ -16,6 +16,25 @@ import { getDateInTimeZone, zonedDateTimeToUtc } from "./timeZone";
 /** Minutos de un día. El eje de la barra. */
 export const DAY_MINUTES = 24 * 60;
 
+/** Meses presentes en la rejilla mensual (lunes a domingo), incluidos los
+ * adyacentes que aportan días visibles antes o después del mes seleccionado. */
+export function getCalendarGridMonths(month, year) {
+  const firstOffset = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const trailingDays = (7 - ((firstOffset + daysInMonth) % 7)) % 7;
+  const months = [];
+  if (firstOffset > 0) {
+    const previous = new Date(year, month - 2, 1);
+    months.push({ month: previous.getMonth() + 1, year: previous.getFullYear() });
+  }
+  months.push({ month, year });
+  if (trailingDays > 0) {
+    const next = new Date(year, month, 1);
+    months.push({ month: next.getMonth() + 1, year: next.getFullYear() });
+  }
+  return months;
+}
+
 /** Cuántos tipos de coincidencia se pueden pintar en una casilla. */
 const TIPOS = ["freetime", "dayoff", "airport", "city", "flight", "simulator"];
 
