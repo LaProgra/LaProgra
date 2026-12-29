@@ -13,6 +13,7 @@ const leer = (name) =>
   readFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), "utf8");
 
 const migracion = leer("20261205000000_public_calendar_pin.sql");
+const reparacionSearchPath = leer("20261212000000_fix_public_calendar_pin_extension_search_path.sql");
 
 let pg;
 let db;
@@ -33,6 +34,12 @@ beforeAll(async () => {
     if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated; end if;
     if not exists (select 1 from pg_roles where rolname='anon') then create role anon; end if;
   end $$;`);
+
+  // Supabase expone pgcrypto desde `extensions`; reproducimos ese search_path
+  // para detectar RPC SECURITY DEFINER que solo busquen en `public`.
+  await db.query("create schema if not exists extensions");
+  await db.query("create extension if not exists pgcrypto with schema extensions");
+  await db.query("set search_path = public, extensions");
 
   // Lo mínimo que la migración necesita encontrar.
   await db.query(`
@@ -67,6 +74,11 @@ beforeAll(async () => {
   );
 
   await db.query(migracion);
+  // La migración ya aplicada en producción fijaba solo `public`. Simular ese
+  // estado antiguo y aplicar la reparación incremental.
+  await db.query("alter function public.set_public_calendar_pin(text) set search_path = public");
+  await db.query("alter function public.verify_public_calendar_pin(text, text, text) set search_path = public");
+  await db.query(reparacionSearchPath);
 }, 120_000);
 
 afterAll(async () => {
