@@ -3,6 +3,7 @@ import { getAirportCity } from "./airports";
 import { isProgrammedActivity } from "./scheduleAnalysis";
 import { flightSegments } from "./flightSegments";
 import { getDateInTimeZone, zonedDateTimeToUtc } from "./timeZone";
+import { sanitizeFriendActivityColors } from "./activityColors";
 
 const normalizeFlightNumber = (value) =>
   String(value || "").toUpperCase().replace(/\s/g, "");
@@ -31,6 +32,10 @@ export async function saveProfile(userId, profile) {
     include_manual_events_in_pdf: profile.includeManualEventsInPdf !== false,
     public_calendar_enabled: profile.publicCalendarEnabled === true,
     show_rest_day_events: profile.showRestDayEvents === true,
+    activity_palette: Number.isInteger(profile.activityPalette)
+      ? Math.max(0, Math.min(2, profile.activityPalette))
+      : 0,
+    friend_activity_colors: sanitizeFriendActivityColors(profile.friendActivityColors),
   });
   if (error) {
     if (error.code === "23505") throw new Error("Ese nombre de usuario ya está en uso.");
@@ -63,14 +68,27 @@ export async function loadProfile(userId) {
     .select(
       "id, airline, base, base_city, username, display_time_zone, " +
         "include_manual_events_in_pdf, public_calendar_enabled, " +
-        "show_rest_day_events, has_public_calendar_pin",
+        "show_rest_day_events, has_public_calendar_pin, activity_palette, " +
+        "friend_activity_colors",
     )
     .eq("id", userId)
     .maybeSingle();
   if (error) throw error;
   if (!data) return data;
-  const { has_public_calendar_pin, ...profile } = data;
-  return { ...profile, hasPublicCalendarPin: has_public_calendar_pin === true };
+  const {
+    has_public_calendar_pin,
+    activity_palette,
+    friend_activity_colors,
+    ...profile
+  } = data;
+  return {
+    ...profile,
+    activityPalette: Number.isInteger(activity_palette)
+      ? Math.max(0, Math.min(2, activity_palette))
+      : 0,
+    friendActivityColors: sanitizeFriendActivityColors(friend_activity_colors),
+    hasPublicCalendarPin: has_public_calendar_pin === true,
+  };
 }
 
 export async function searchProfiles(query) {

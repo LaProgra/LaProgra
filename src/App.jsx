@@ -66,6 +66,8 @@ export default function App() {
     baseCity: getAirportCity("MAD"),
     username: "pedro",
     displayTimeZone: "base",
+    activityPalette: 0,
+    friendActivityColors: {},
   });
   const [schedule, setSchedule] = useState({});
   const [schedulePeriod, setSchedulePeriod] = useState(() => {
@@ -121,6 +123,8 @@ export default function App() {
         publicCalendarEnabled: profileRow.public_calendar_enabled === true,
         hasPublicCalendarPin: profileRow.hasPublicCalendarPin === true,
         showRestDayEvents: profileRow.show_rest_day_events === true,
+        activityPalette: profileRow.activityPalette,
+        friendActivityColors: profileRow.friendActivityColors,
       });
       setShowRestDayEvents(profileRow.show_rest_day_events === true);
       const { events } = await loadScheduleEvents(userId);
@@ -207,6 +211,8 @@ export default function App() {
       username: "pedro",
       displayTimeZone: "base",
       includeManualEventsInPdf: true,
+      activityPalette: 0,
+      friendActivityColors: {},
     });
     setSchedule({});
     await supabase.auth.signOut();
@@ -218,6 +224,29 @@ export default function App() {
       if (session?.user?.id) {
         await saveProfile(session.user.id, nextProfile);
       }
+    } catch (error) {
+      setProfile(profile);
+      throw error;
+    }
+  };
+  const updateActivityPalette = async (activityPalette) => {
+    const nextProfile = { ...profile, activityPalette };
+    setProfile(nextProfile);
+    try {
+      if (session?.user?.id) await saveProfile(session.user.id, nextProfile);
+    } catch (error) {
+      setProfile(profile);
+      throw error;
+    }
+  };
+  const updateFriendActivityColor = async (friendId, color) => {
+    const friendActivityColors = { ...(profile.friendActivityColors || {}) };
+    if (color) friendActivityColors[friendId] = color;
+    else delete friendActivityColors[friendId];
+    const nextProfile = { ...profile, friendActivityColors };
+    setProfile(nextProfile);
+    try {
+      if (session?.user?.id) await saveProfile(session.user.id, nextProfile);
     } catch (error) {
       setProfile(profile);
       throw error;
@@ -434,8 +463,8 @@ export default function App() {
     [calendarioAmigos],
   );
   const matchColorFor = useMemo(
-    () => buildColorFor([{ id: "me" }, ...friends]),
-    [friends],
+    () => buildColorFor([{ id: "me" }, ...friends], profile.friendActivityColors),
+    [friends, profile.friendActivityColors],
   );
 
   /* Las coincidencias se calculan **solo con las amistades elegidas**.
@@ -543,6 +572,8 @@ export default function App() {
                 friendIds={visibleFriendIds}
                 onFriendIdsChange={setMatchFriendIds}
                 matchColorFor={matchColorFor}
+                activityPalette={profile.activityPalette}
+                onActivityPaletteChange={updateActivityPalette}
                 matchesLoading={matchScheduleLoading}
                 showMatches={showMatches}
                 onToggleMatches={() => setShowMatches((value) => !value)}
@@ -649,6 +680,8 @@ export default function App() {
           >
             <FriendsPanel
               onFriendsChanged={refreshFriends}
+              friendActivityColors={profile.friendActivityColors}
+              onFriendActivityColorChange={updateFriendActivityColor}
               onBack={() => setFriendsOpen(false)}
             />
           </section>

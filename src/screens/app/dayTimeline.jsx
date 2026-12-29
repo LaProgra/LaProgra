@@ -156,13 +156,14 @@ export function DayTimeline({
           <div className="space-y-1.5">
             {filas.map((fila) => {
               const paleta = colorFor(fila.id);
+              const colorPersonalizado = typeof paleta === "string" ? paleta : null;
               return (
                 <div key={fila.id} className="flex items-center gap-2">
                   <div className="flex w-[72px] shrink-0 items-center gap-1.5 sm:w-[104px]">
                     <span
                       aria-hidden="true"
                       className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ background: paleta.solid || paleta.dot }}
+                      style={{ background: colorPersonalizado || paleta.solid || paleta.dot }}
                     />
                     <span className="truncate text-[11px] font-medium sm:text-xs">
                       {fila.username}
@@ -203,8 +204,9 @@ export function DayTimeline({
                           })
                         }
                         aria-label={`Actividad: ${detailLabel(block.event)}`}
-                        className="absolute inset-y-1 rounded-sm border border-white/40 bg-slate-700/85 shadow-sm dark:border-black/40"
+                        className={`absolute inset-y-1 rounded-sm border border-white/40 shadow-sm dark:border-black/40 ${colorPersonalizado ? "" : "bg-slate-700/85"}`}
                         style={{
+                          backgroundColor: colorPersonalizado ? `${colorPersonalizado}cc` : undefined,
                           left: `${(block.start / DAY_MINUTES) * 100}%`,
                           width: `${Math.max(0.8, ((block.end - block.start) / DAY_MINUTES) * 100)}%`,
                         }}

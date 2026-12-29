@@ -6,6 +6,7 @@ import {
   ChevronDown,
   LoaderCircle,
   MoreHorizontal,
+  Palette,
   Plus,
   Search,
   Trash2,
@@ -230,7 +231,13 @@ function AddFriendModal({ open, onClose, onChanged }) {
 
 /* ───────────── Pantalla principal ───────────── */
 
-function FriendsScreen({ onBack, onFriendsChanged, showBack = true }) {
+function FriendsScreen({
+  onBack,
+  onFriendsChanged,
+  friendActivityColors = {},
+  onFriendActivityColorChange,
+  showBack = true,
+}) {
   const [friends, setFriends] = useState([]);
   const [receivedRequests, setReceivedRequests] = useState([]);
   const [sentRequests, setSentRequests] = useState([]);
@@ -241,6 +248,7 @@ function FriendsScreen({ onBack, onFriendsChanged, showBack = true }) {
   const [cancelling, setCancelling] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
   const [menuFor, setMenuFor] = useState(null);
+  const [colorPickerFor, setColorPickerFor] = useState(null);
   const closeAddModal = useCallback(() => setAddOpen(false), []);
 
   const refreshNetwork = useCallback(async () => {
@@ -558,8 +566,63 @@ function FriendsScreen({ onBack, onFriendsChanged, showBack = true }) {
                         />
                         <div
                           role="menu"
-                          className="cmp-fade absolute right-0 top-full z-20 mt-1 w-48 rounded-xl border border-black/10 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-[#1B1F23]"
+                          className="cmp-fade absolute right-0 top-full z-20 mt-1 w-64 rounded-xl border border-black/10 bg-white p-1 shadow-lg dark:border-white/10 dark:bg-[#1B1F23]"
                         >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => setColorPickerFor(colorPickerFor === friend.id ? null : friend.id)}
+                            className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium hover:bg-slate-50 dark:hover:bg-white/[.06] ${focusRing}`}
+                          >
+                            <Palette size={16} />
+                            Color de sus actividades
+                          </button>
+                          {colorPickerFor === friend.id && (
+                            <div className="mx-2 mb-2 rounded-lg bg-slate-50 p-3 dark:bg-white/[.05]">
+                              <label
+                                htmlFor={`friend-activity-color-${friend.id}`}
+                                className="mb-2 block text-xs font-semibold"
+                              >
+                                Elige un color
+                              </label>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  id={`friend-activity-color-${friend.id}`}
+                                  type="color"
+                                  value={friendActivityColors[friend.id] || "#3b82f6"}
+                                  aria-label={`Color de las actividades de @${friend.username}`}
+                                  onChange={async (event) => {
+                                    setError("");
+                                    try {
+                                      await onFriendActivityColorChange?.(friend.id, event.target.value);
+                                    } catch (colorError) {
+                                      setError(colorError.message || "No se pudo guardar el color.");
+                                    }
+                                  }}
+                                  className="h-9 w-12 cursor-pointer rounded-md border border-black/10 bg-transparent p-1 dark:border-white/10"
+                                />
+                                <span className="font-mono text-xs uppercase text-slate-500 dark:text-slate-400">
+                                  {friendActivityColors[friend.id] || "Automático"}
+                                </span>
+                              </div>
+                              {friendActivityColors[friend.id] && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    setError("");
+                                    try {
+                                      await onFriendActivityColorChange?.(friend.id, null);
+                                    } catch (colorError) {
+                                      setError(colorError.message || "No se pudo restablecer el color.");
+                                    }
+                                  }}
+                                  className="mt-2 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-300"
+                                >
+                                  Restablecer color automático
+                                </button>
+                              )}
+                            </div>
+                          )}
                           <button
                             type="button"
                             role="menuitem"

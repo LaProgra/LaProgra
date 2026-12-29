@@ -7,6 +7,7 @@ import {
   Download,
   Globe2,
   Pencil,
+  Palette,
   Plus,
   Settings,
   Trash2,
@@ -14,6 +15,12 @@ import {
 } from "lucide-react";
 import airlinesCsv from "../../../airlines.csv?raw";
 import { activityStyles } from "../../data/activityStyles";
+import {
+  ACTIVITY_PALETTES,
+  activityColorStyle,
+  getActivityPaletteColor,
+  isHexColor,
+} from "../../lib/activityColors";
 import {
   formatTimeForPreference,
   describeHoursBadge,
@@ -190,9 +197,15 @@ export function Slab({
   const s =
     activityStyles[event.situated ? "situated" : event.type] ||
     activityStyles.manual;
-  const slabStyle = event.calendarColor
-    ? event.calendarColor[theme === "dark" ? "dark" : "light"]
-    : theme === "dark" ? s.dark : s.light;
+  const customColor = isHexColor(event.calendarColor) ? event.calendarColor : null;
+  const slabStyle = customColor
+    ? ""
+    : event.calendarColor
+      ? event.calendarColor[theme === "dark" ? "dark" : "light"]
+      : theme === "dark" ? s.dark : s.light;
+  const customColorStyle = customColor
+    ? activityColorStyle(customColor, theme)
+    : undefined;
   // En modo local cada extremo se lee en su aeropuerto, y el "+1D" tiene que
   // salir de las fechas en esas zonas, no de la de la vista.
   const dayIndicator = isLocalMode(timeZonePreference)
@@ -214,6 +227,7 @@ export function Slab({
     <button
       onClick={onClick}
       className={`slab flex w-full flex-col justify-center overflow-hidden rounded-[8px] border px-0.5 py-1 text-center transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${showsTime ? "min-h-[36px]" : "min-h-[22px]"} ${slabStyle}`}
+      style={customColorStyle}
     >
       <div className="slab__label whitespace-nowrap font-extrabold leading-tight tracking-wide">
         {event.situated ? `[${event.label}]` : event.label}
@@ -287,6 +301,49 @@ function CalendarDay({
   );
 }
 
+function ActivityPalettePicker({ selectedIndex = 0, onChange }) {
+  return (
+    <details className="relative shrink-0">
+      <summary
+        aria-label="Elegir paleta de colores para mis actividades"
+        className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-xl border border-black/[.07] bg-white px-3 text-xs font-semibold hover:bg-slate-50 dark:border-white/[.08] dark:bg-white/[.04] dark:hover:bg-white/[.07] [&::-webkit-details-marker]:hidden"
+      >
+        <Palette size={15} aria-hidden="true" />
+        <span>Colores</span>
+        <span className="flex gap-0.5" aria-hidden="true">
+          {(ACTIVITY_PALETTES[selectedIndex] || ACTIVITY_PALETTES[0]).colors.map((color) => (
+            <span key={color} className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+          ))}
+        </span>
+      </summary>
+      <div
+        role="radiogroup"
+        aria-label="Paleta de actividades"
+        className="absolute right-0 z-50 mt-2 w-56 rounded-2xl border border-black/10 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#1B1F23]"
+      >
+        {ACTIVITY_PALETTES.map((palette, index) => (
+          <button
+            key={palette.id}
+            type="button"
+            role="radio"
+            aria-checked={selectedIndex === index}
+            aria-label={palette.label}
+            onClick={() => onChange?.(index)}
+            className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-white/[.06] ${selectedIndex === index ? "ring-2 ring-blue-500" : ""}`}
+          >
+            <span>{palette.label}</span>
+            <span className="flex gap-1" aria-hidden="true">
+              {palette.colors.map((color) => (
+                <span key={color} className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: color }} />
+              ))}
+            </span>
+          </button>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 export function CalendarView({
   theme,
   schedule,
@@ -314,6 +371,8 @@ export function CalendarView({
   friendIds = [],
   onFriendIdsChange,
   matchColorFor,
+  activityPalette = 0,
+  onActivityPaletteChange,
   showMatches = false,
   onToggleMatches,
   matchesLoading = false,
@@ -494,9 +553,10 @@ export function CalendarView({
         if (!showRestDayEvents && isRestEvent) return;
         const datedEvent = {
           ...event,
-          ...(hasSelectedFriends && matchColorFor
-            ? { calendarColor: matchColorFor("me") }
-            : {}),
+          calendarColor:
+            hasSelectedFriends && matchColorFor
+              ? matchColorFor("me")
+              : getActivityPaletteColor(activityPalette, event),
           day: event.day || Number(sourceDay),
           month: event.month || schedulePeriod.month,
           year: event.year || schedulePeriod.year,
@@ -674,6 +734,7 @@ export function CalendarView({
                 friends={friends}
                 selectedIds={friendIds}
                 onChange={handleFriendIdsChange}
+                colorFor={matchColorFor}
                 open={friendPickerOpen}
                 onOpenChange={handleFriendPickerOpenChange}
                 className="min-w-0 flex-1 lg:w-[190px] lg:flex-none"
@@ -706,6 +767,14 @@ export function CalendarView({
                   ))}
                 </div>
               )}
+            </div>
+          )}
+          {!hasSelectedFriends && !matchesVisible && (
+            <div className="col-span-2 row-start-3 flex justify-end lg:order-4 lg:ml-3">
+              <ActivityPalettePicker
+                selectedIndex={activityPalette}
+                onChange={onActivityPaletteChange}
+              />
             </div>
           )}
         </div>

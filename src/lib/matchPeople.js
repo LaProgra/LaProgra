@@ -1,4 +1,5 @@
 import { personPalette } from "./personPalette";
+import { isHexColor } from "./activityColors";
 
 /* Filtro de amistades del calendario.
  *
@@ -43,7 +44,8 @@ export function visiblePeople(myEvents = [], scheduleUsers = [], friendIds = [])
  * llegan, que es el de la lista de Amigos. Así el mismo amigo tiene el mismo
  * color en el conmutador, en la rejilla y en el detalle del día.
  */
-export function buildColorFor(people = []) {
+export function buildColorFor(people = [], customColors = {}) {
+  const overrides = customColors && typeof customColors === "object" ? customColors : {};
   const indice = new Map();
   indice.set("me", 0);
   people
@@ -54,5 +56,8 @@ export function buildColorFor(people = []) {
       const tonosParaAmistades = Math.max(1, personPalette.length - 1);
       indice.set(person.id, (posicion % tonosParaAmistades) + 1);
     });
-  return (id) => personPalette[indice.get(id) ?? 0];
+  return (id) =>
+    isHexColor(overrides[id])
+      ? overrides[id]
+      : personPalette[indice.get(id) ?? 0];
 }
