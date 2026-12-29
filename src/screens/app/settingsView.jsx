@@ -276,55 +276,57 @@ export function SettingsView({
                 </div>
               </div>
               <div className="border-t border-black/[.06] p-5 dark:border-white/[.07]">
-                <div className="flex items-start gap-3">
-                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 dark:bg-white/[.07]">
-                    <Palette size={18} />
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="flex items-start gap-3">
+                    <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 dark:bg-white/[.07]">
+                      <Palette size={18} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold">Colores de actividades</p>
+                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        Elige la paleta para tus actividades cuando las ves sin amistades.
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold">Colores de actividades</p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      Elige la paleta para tus actividades cuando las ves sin amistades.
-                    </p>
+                  <div
+                    role="group"
+                    aria-label="Selector de paleta de actividades"
+                    onKeyDown={handlePaletteKeyDown}
+                    className="mt-4 inline-flex items-center gap-1 rounded-full border border-black/[.07] bg-slate-50/80 p-1 dark:border-white/[.1] dark:bg-white/[.035] lg:mt-0"
+                  >
+                    <button
+                      type="button"
+                      aria-label="Paleta anterior"
+                      disabled={savingPalette}
+                      onClick={() => void changeActivityPalette(-1)}
+                      className="grid h-8 w-8 place-items-center rounded-full text-slate-500 transition hover:bg-white hover:text-slate-900 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-wait disabled:opacity-50 dark:text-slate-400 dark:hover:bg-white/[.08] dark:hover:text-white"
+                    >
+                      <ChevronLeft size={17} aria-hidden="true" />
+                    </button>
+                    <span
+                      role="img"
+                      aria-label="Colores de la selección actual"
+                      className="flex items-center gap-1.5 px-1.5"
+                    >
+                      {(ACTIVITY_PALETTES[activityPalette] || ACTIVITY_PALETTES[0]).colors.map((color) => (
+                        <span
+                          key={color}
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 rounded-full border border-black/10 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)]"
+                          style={{ backgroundColor: color }}
+                        />
+                      ))}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Paleta siguiente"
+                      disabled={savingPalette}
+                      onClick={() => void changeActivityPalette(1)}
+                      className="grid h-8 w-8 place-items-center rounded-full text-slate-500 transition hover:bg-white hover:text-slate-900 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-wait disabled:opacity-50 dark:text-slate-400 dark:hover:bg-white/[.08] dark:hover:text-white"
+                    >
+                      <ChevronRight size={17} aria-hidden="true" />
+                    </button>
                   </div>
-                </div>
-                <div
-                  role="group"
-                  aria-label="Selector de paleta de actividades"
-                  onKeyDown={handlePaletteKeyDown}
-                  className="mt-4 inline-flex items-center gap-1 rounded-full border border-black/[.07] bg-slate-50/80 p-1 dark:border-white/[.1] dark:bg-white/[.035]"
-                >
-                  <button
-                    type="button"
-                    aria-label="Paleta anterior"
-                    disabled={savingPalette}
-                    onClick={() => void changeActivityPalette(-1)}
-                    className="grid h-8 w-8 place-items-center rounded-full text-slate-500 transition hover:bg-white hover:text-slate-900 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-wait disabled:opacity-50 dark:text-slate-400 dark:hover:bg-white/[.08] dark:hover:text-white"
-                  >
-                    <ChevronLeft size={17} aria-hidden="true" />
-                  </button>
-                  <span
-                    role="img"
-                    aria-label="Colores de la selección actual"
-                    className="flex items-center gap-1.5 px-1.5"
-                  >
-                    {(ACTIVITY_PALETTES[activityPalette] || ACTIVITY_PALETTES[0]).colors.map((color) => (
-                      <span
-                        key={color}
-                        aria-hidden="true"
-                        className="h-3.5 w-3.5 rounded-full border border-black/10 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)]"
-                        style={{ backgroundColor: color }}
-                      />
-                    ))}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Paleta siguiente"
-                    disabled={savingPalette}
-                    onClick={() => void changeActivityPalette(1)}
-                    className="grid h-8 w-8 place-items-center rounded-full text-slate-500 transition hover:bg-white hover:text-slate-900 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-wait disabled:opacity-50 dark:text-slate-400 dark:hover:bg-white/[.08] dark:hover:text-white"
-                  >
-                    <ChevronRight size={17} aria-hidden="true" />
-                  </button>
                 </div>
                 {paletteError && <p role="alert" className="mt-2 text-xs text-red-600">{paletteError}</p>}
               </div>

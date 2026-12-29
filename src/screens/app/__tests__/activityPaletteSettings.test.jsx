@@ -49,6 +49,8 @@ describe("paleta de actividades en Ajustes", () => {
     expect(html).toContain("Colores de actividades");
     expect(document.querySelector("details")).toBeNull();
     expect(selector).toBeTruthy();
+    expect(selector.parentElement.className).toContain("lg:flex-row");
+    expect(selector.parentElement.lastElementChild).toBe(selector);
     expect(swatches.querySelectorAll('[style*="background-color"]')).toHaveLength(5);
     expect(arrowButtons.map((button) => button.getAttribute("aria-label"))).toEqual([
       "Paleta anterior",
