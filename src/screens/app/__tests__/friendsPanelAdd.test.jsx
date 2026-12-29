@@ -103,6 +103,30 @@ describe("el panel de Amigos", () => {
     expect(onColorChange).toHaveBeenCalledWith("f1", "#123abc");
   });
 
+  it("pinta las iniciales del amigo con su color personalizado", async () => {
+    services.loadFriendships.mockResolvedValue({
+      friends: [{ id: "f1", username: "ana", base: "MAD" }],
+      received: [],
+      sent: [],
+    });
+
+    await act(async () => {
+      root.render(
+        React.createElement(FriendsPanel, {
+          profile: { username: "yo" },
+          friendActivityColors: { f1: "#123abc" },
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const avatar = [...container.querySelectorAll("span")].find(
+      (element) => element.textContent === "AN" && element.getAttribute("aria-hidden") === "true",
+    );
+    expect(avatar).toBeTruthy();
+    expect(avatar.style.backgroundColor).toBe("rgb(18, 58, 188)");
+  });
+
   it("abre el modal de añadir amistad sin provocar un error de render", async () => {
     await act(async () => {
       root.render(
