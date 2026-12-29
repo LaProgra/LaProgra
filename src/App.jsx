@@ -41,6 +41,7 @@ import {
 } from "./lib/matchPeople";
 import { getDisplayTimeZone } from "./lib/timeZone";
 import { getCalendarGridMonths } from "./lib/matchCalendar";
+import { readThemePreference, writeThemePreference } from "./lib/themePreference";
 import { PublicCalendar } from "./screens/publicCalendar";
 import { FreeDaysView } from "./screens/app/freeDaysView";
 
@@ -59,7 +60,10 @@ export default function App() {
       typeof window !== "undefined" &&
       window.location.hash.includes("type=recovery"),
   );
-  const [theme, setTheme] = useState("light");
+  const [theme, setTheme] = useState(readThemePreference);
+  useEffect(() => {
+    writeThemePreference(theme);
+  }, [theme]);
   const [profile, setProfile] = useState({
     airline: "Iberia",
     base: "MAD",
