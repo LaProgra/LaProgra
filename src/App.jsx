@@ -573,7 +573,6 @@ export default function App() {
                 onFriendIdsChange={setMatchFriendIds}
                 matchColorFor={matchColorFor}
                 activityPalette={profile.activityPalette}
-                onActivityPaletteChange={updateActivityPalette}
                 matchesLoading={matchScheduleLoading}
                 showMatches={showMatches}
                 onToggleMatches={() => setShowMatches((value) => !value)}
@@ -609,6 +608,8 @@ export default function App() {
               <SettingsView
                 theme={theme}
                 setTheme={setTheme}
+                activityPalette={profile.activityPalette}
+                onActivityPaletteChange={updateActivityPalette}
                 profile={profile}
                 setProfile={setProfile}
                 schedule={schedule}

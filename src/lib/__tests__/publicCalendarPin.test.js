@@ -101,12 +101,12 @@ describe("el PIN no viaja al cliente", () => {
   it("guarda la paleta propia y solo colores hexadecimales de amistades", async () => {
     await saveProfile("u1", {
       username: "bea",
-      activityPalette: 2,
+      activityPalette: 4,
       friendActivityColors: { f1: "#abcdef", f2: "red" },
     });
 
     const escritura = calls.find((call) => call.op === "upsert");
-    expect(escritura.payload.activity_palette).toBe(2);
+    expect(escritura.payload.activity_palette).toBe(4);
     expect(escritura.payload.friend_activity_colors).toEqual({ f1: "#abcdef" });
   });
 

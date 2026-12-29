@@ -10,11 +10,13 @@ import {
 } from "../activityColors";
 
 describe("paletas de actividades", () => {
-  it("incluye las tres paletas acordadas con cinco tonos cada una", () => {
+  it("incluye las cinco paletas acordadas con cinco tonos cada una", () => {
     expect(ACTIVITY_PALETTES.map(({ colors }) => colors)).toEqual([
       ["#264653", "#2a9d8f", "#e9c46a", "#f4a261", "#e76f51"],
       ["#ef476f", "#ffd166", "#06d6a0", "#118ab2", "#073b4c"],
-      ["#002626", "#0e4749", "#95c623", "#e55812", "#efe7da"],
+      ["#001219", "#0a9396", "#e9d8a6", "#ee9b00", "#9b2226"],
+      ["#606c38", "#283618", "#fefae0", "#dda15e", "#bc6c25"],
+      ["#1a535c", "#4ecdc4", "#f7fff7", "#ff6b6b", "#ffe66d"],
     ]);
   });
 

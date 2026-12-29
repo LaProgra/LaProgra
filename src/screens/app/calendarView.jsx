@@ -7,7 +7,6 @@ import {
   Download,
   Globe2,
   Pencil,
-  Palette,
   Plus,
   Settings,
   Trash2,
@@ -16,7 +15,6 @@ import {
 import airlinesCsv from "../../../airlines.csv?raw";
 import { activityStyles } from "../../data/activityStyles";
 import {
-  ACTIVITY_PALETTES,
   activityColorStyle,
   getActivityPaletteColor,
   isHexColor,
@@ -301,49 +299,6 @@ function CalendarDay({
   );
 }
 
-function ActivityPalettePicker({ selectedIndex = 0, onChange }) {
-  return (
-    <details className="relative shrink-0">
-      <summary
-        aria-label="Elegir paleta de colores para mis actividades"
-        className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-xl border border-black/[.07] bg-white px-3 text-xs font-semibold hover:bg-slate-50 dark:border-white/[.08] dark:bg-white/[.04] dark:hover:bg-white/[.07] [&::-webkit-details-marker]:hidden"
-      >
-        <Palette size={15} aria-hidden="true" />
-        <span>Colores</span>
-        <span className="flex gap-0.5" aria-hidden="true">
-          {(ACTIVITY_PALETTES[selectedIndex] || ACTIVITY_PALETTES[0]).colors.map((color) => (
-            <span key={color} className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
-          ))}
-        </span>
-      </summary>
-      <div
-        role="radiogroup"
-        aria-label="Paleta de actividades"
-        className="absolute right-0 z-50 mt-2 w-56 rounded-2xl border border-black/10 bg-white p-2 shadow-xl dark:border-white/10 dark:bg-[#1B1F23]"
-      >
-        {ACTIVITY_PALETTES.map((palette, index) => (
-          <button
-            key={palette.id}
-            type="button"
-            role="radio"
-            aria-checked={selectedIndex === index}
-            aria-label={palette.label}
-            onClick={() => onChange?.(index)}
-            className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs font-semibold hover:bg-slate-50 dark:hover:bg-white/[.06] ${selectedIndex === index ? "ring-2 ring-blue-500" : ""}`}
-          >
-            <span>{palette.label}</span>
-            <span className="flex gap-1" aria-hidden="true">
-              {palette.colors.map((color) => (
-                <span key={color} className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: color }} />
-              ))}
-            </span>
-          </button>
-        ))}
-      </div>
-    </details>
-  );
-}
-
 export function CalendarView({
   theme,
   schedule,
@@ -372,7 +327,6 @@ export function CalendarView({
   onFriendIdsChange,
   matchColorFor,
   activityPalette = 0,
-  onActivityPaletteChange,
   showMatches = false,
   onToggleMatches,
   matchesLoading = false,
@@ -767,14 +721,6 @@ export function CalendarView({
                   ))}
                 </div>
               )}
-            </div>
-          )}
-          {!hasSelectedFriends && !matchesVisible && (
-            <div className="col-span-2 row-start-3 flex justify-end lg:order-4 lg:ml-3">
-              <ActivityPalettePicker
-                selectedIndex={activityPalette}
-                onChange={onActivityPaletteChange}
-              />
             </div>
           )}
         </div>

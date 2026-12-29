@@ -12,7 +12,17 @@ export const ACTIVITY_PALETTES = [
   {
     id: "palette-3",
     label: "Paleta 3",
-    colors: ["#002626", "#0e4749", "#95c623", "#e55812", "#efe7da"],
+    colors: ["#001219", "#0a9396", "#e9d8a6", "#ee9b00", "#9b2226"],
+  },
+  {
+    id: "palette-4",
+    label: "Paleta 4",
+    colors: ["#606c38", "#283618", "#fefae0", "#dda15e", "#bc6c25"],
+  },
+  {
+    id: "palette-5",
+    label: "Paleta 5",
+    colors: ["#1a535c", "#4ecdc4", "#f7fff7", "#ff6b6b", "#ffe66d"],
   },
 ];
 

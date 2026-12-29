@@ -5,6 +5,7 @@ import {
   CircleAlert,
   MapPin,
   Moon,
+  Palette,
   RefreshCw,
   Sun,
   UserRound,
@@ -12,12 +13,15 @@ import {
 import { getAirportCity } from "../../importers";
 import { Button, Input } from "../../components/shared";
 import { saveProfile, setPublicCalendarPin } from "../../lib/scheduleService";
+import { ACTIVITY_PALETTES } from "../../lib/activityColors";
 import { ScheduleSettings } from "./scheduleSettings";
 import { TimeZoneSelector } from "./appNav";
 
 export function SettingsView({
   theme,
   setTheme,
+  activityPalette = 0,
+  onActivityPaletteChange,
   profile,
   setProfile,
   schedule,
@@ -39,6 +43,7 @@ export function SettingsView({
 }) {
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState("");
+  const [paletteError, setPaletteError] = useState("");
   const [editing, setEditing] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState(false);
   const [username, setUsername] = useState(profile.username);
@@ -244,6 +249,47 @@ export function SettingsView({
                     </button>
                   ))}
                 </div>
+              </div>
+              <div className="border-t border-black/[.06] p-5 dark:border-white/[.07]">
+                <div className="flex items-start gap-3">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-100 dark:bg-white/[.07]">
+                    <Palette size={18} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold">Colores de actividades</p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      Elige la paleta para tus actividades cuando las ves sin amistades.
+                    </p>
+                  </div>
+                </div>
+                <div role="radiogroup" aria-label="Paleta de actividades" className="mt-4 grid gap-2">
+                  {ACTIVITY_PALETTES.map((palette, index) => (
+                    <button
+                      key={palette.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={activityPalette === index}
+                      aria-label={palette.label}
+                      onClick={async () => {
+                        setPaletteError("");
+                        try {
+                          await onActivityPaletteChange?.(index);
+                        } catch (error) {
+                          setPaletteError(error.message || "No se pudo guardar la paleta.");
+                        }
+                      }}
+                      className={`flex min-h-12 items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left transition hover:bg-slate-50 dark:hover:bg-white/[.05] ${activityPalette === index ? "border-blue-500 ring-1 ring-blue-500" : "border-black/[.08] dark:border-white/[.1]"}`}
+                    >
+                      <span className="text-sm font-semibold">{palette.label}</span>
+                      <span className="flex gap-1.5" aria-hidden="true">
+                        {palette.colors.map((color) => (
+                          <span key={color} className="h-5 w-5 rounded-full border border-black/10" style={{ backgroundColor: color }} />
+                        ))}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {paletteError && <p role="alert" className="mt-2 text-xs text-red-600">{paletteError}</p>}
               </div>
             </section>
           </div>
