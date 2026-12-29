@@ -292,7 +292,7 @@ export function SettingsView({
                     role="group"
                     aria-label="Selector de paleta de actividades"
                     onKeyDown={handlePaletteKeyDown}
-                    className="mt-4 inline-flex items-center gap-1 rounded-full border border-black/[.07] bg-slate-50/80 p-1 dark:border-white/[.1] dark:bg-white/[.035] lg:mt-0"
+                    className="mt-4 inline-flex self-center items-center gap-1 rounded-full border border-black/[.07] bg-slate-50/80 p-1 dark:border-white/[.1] dark:bg-white/[.035] lg:mt-0 lg:self-auto"
                   >
                     <button
                       type="button"
@@ -445,14 +445,6 @@ export function SettingsView({
                     </span>
                   </button>
                 </label>
-                {profile.publicCalendarEnabled &&
-                  !profile.hasPublicCalendarPin && (
-                    <p className="text-sm text-slate-500">
-                      Crea un PIN de 8 dígitos para tu calendario público. Los
-                      PIN de 4 dígitos han dejado de valer: son 10.000
-                      combinaciones y se adivinaban en segundos.
-                    </p>
-                  )}
                 {profile.publicCalendarEnabled &&
                   (!profile.hasPublicCalendarPin || editingPublicPin) && (
                     <div className="flex gap-2">

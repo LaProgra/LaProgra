@@ -47,9 +47,12 @@ describe("paleta de actividades en Ajustes", () => {
     const arrowButtons = [...selector.querySelectorAll("button")];
 
     expect(html).toContain("Colores de actividades");
+    expect(html).not.toContain("Crea un PIN de 8 dígitos para tu calendario público");
     expect(document.querySelector("details")).toBeNull();
     expect(selector).toBeTruthy();
     expect(selector.parentElement.className).toContain("lg:flex-row");
+    expect(selector.className).toContain("self-center");
+    expect(selector.className).toContain("lg:self-auto");
     expect(selector.parentElement.lastElementChild).toBe(selector);
     expect(swatches.querySelectorAll('[style*="background-color"]')).toHaveLength(5);
     expect(arrowButtons.map((button) => button.getAttribute("aria-label"))).toEqual([
