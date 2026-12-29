@@ -79,7 +79,7 @@ create or replace function public.set_public_calendar_pin(new_pin text)
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
 declare
   pepper text;
@@ -144,7 +144,7 @@ create or replace function public.verify_public_calendar_pin(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
 declare
   profile_row public.profiles%rowtype;
