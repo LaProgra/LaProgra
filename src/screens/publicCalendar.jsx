@@ -1,8 +1,17 @@
-import { useMemo, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
-import { CalendarView } from "./app/calendarView";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { BarChart3, Clock3, Download, Eye, EyeOff } from "lucide-react";
+import { LaPrograMark } from "../components/shared";
+import { describeHoursBadge } from "../lib/displayTime";
 import { getAirportTimeZone } from "../importers";
-import { getDateInTimeZone } from "../lib/timeZone";
+import { getDisplayTimeZone, getDateInTimeZone } from "../lib/timeZone";
+import { CalendarView } from "./app/calendarView";
+import { TimeZoneNotice } from "./app/appNav";
+
+const SummaryView = lazy(() =>
+  import("./app/summaryView").then(({ SummaryView: Component }) => ({
+    default: Component,
+  })),
+);
 
 // El PIN viaja en claro (TLS) y lo valida la base de datos. Antes se mandaba
 // el SHA-256 del PIN: quien lo viera en la red entraba sin conocerlo.
@@ -21,6 +30,105 @@ async function verifyCalendar(username, pin) {
   return body;
 }
 
+function PublicCalendarNavigation({
+  view,
+  onViewChange,
+  showSlabTimes,
+  onCalendarAction,
+}) {
+  const [actionsOpen, setActionsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!actionsOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setActionsOpen(false);
+    };
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [actionsOpen]);
+
+  useEffect(() => setActionsOpen(false), [view]);
+
+  return (
+    <>
+      <nav
+        aria-label="Navegación del calendario público"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-black/[.08] bg-white/90 px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl"
+      >
+        <div className="mx-auto flex max-w-[1500px] items-center justify-between px-1 sm:px-2 lg:px-4">
+          <button
+            type="button"
+            onClick={() =>
+              view === "calendar"
+                ? setActionsOpen((open) => !open)
+                : onViewChange("calendar")
+            }
+            aria-label={view === "calendar" ? "Acciones del calendario público" : "Volver al calendario"}
+            aria-expanded={view === "calendar" && actionsOpen}
+            className="grid h-11 w-11 place-items-center rounded-[14px] transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          >
+            <LaPrograMark compact />
+          </button>
+          <button
+            type="button"
+            onClick={() => onViewChange("summary")}
+            aria-label="Abrir resumen público"
+            aria-pressed={view === "summary"}
+            className={`grid h-11 w-11 place-items-center rounded-[14px] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${view === "summary" ? "bg-blue-50 text-[#176BFF]" : "hover:bg-black/[.05]"}`}
+          >
+            <BarChart3 size={22} />
+          </button>
+        </div>
+      </nav>
+      {actionsOpen && view === "calendar" && (
+        <>
+          <button
+            type="button"
+            aria-label="Cerrar acciones del calendario público"
+            onClick={() => setActionsOpen(false)}
+            className="fixed inset-0 z-[90] bg-black/25 backdrop-blur-[1px]"
+          />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label="Acciones del calendario público"
+            className="fixed left-1/2 top-1/2 z-[91] w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 rounded-[22px] border border-black/[.08] bg-white p-3 shadow-2xl"
+          >
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setActionsOpen(false);
+                  onCalendarAction("download");
+                }}
+                className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100"
+              >
+                <Download size={19} />Descargar PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActionsOpen(false);
+                  onCalendarAction("toggle-times");
+                }}
+                aria-pressed={showSlabTimes}
+                className={`flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] text-[11px] font-semibold transition ${showSlabTimes ? "bg-[#176BFF] text-white" : "bg-slate-50 text-slate-700 hover:bg-slate-100"}`}
+              >
+                <Clock3 size={19} />Horarios
+              </button>
+            </div>
+          </section>
+        </>
+      )}
+    </>
+  );
+}
+
 export function PublicCalendar({ username }) {
   const [pin, setPin] = useState("");
   const [showPin, setShowPin] = useState(false);
@@ -29,6 +137,7 @@ export function PublicCalendar({ username }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showSlabTimes, setShowSlabTimes] = useState(false);
+  const [activeView, setActiveView] = useState("calendar");
   const submit = async (event) => {
     event.preventDefault();
     if (pin.length !== 8) return setError("Introduce un PIN de 8 dígitos.");
@@ -36,10 +145,13 @@ export function PublicCalendar({ username }) {
     setError("");
     try {
       const calendarData = await verifyCalendar(username, pin);
-      const displayTimeZone =
-        calendarData.timeZone === "base"
-          ? getAirportTimeZone(calendarData.profile.base)
-          : calendarData.timeZone || "UTC";
+      const timeZonePreference =
+        calendarData.timeZone || calendarData.profile?.displayTimeZone || "base";
+      const baseTimeZone = getAirportTimeZone(calendarData.profile?.base);
+      const displayTimeZone = getDisplayTimeZone(
+        timeZonePreference,
+        baseTimeZone,
+      );
       const today = getDateInTimeZone(displayTimeZone);
       setData(calendarData);
       setSchedulePeriod({ month: today.month, year: today.year });
@@ -49,10 +161,15 @@ export function PublicCalendar({ username }) {
       setLoading(false);
     }
   };
-  const timeZone =
-    data?.timeZone === "base"
-      ? getAirportTimeZone(data.profile.base)
-      : data?.timeZone || "UTC";
+  const timeZonePreference =
+    data?.timeZone || data?.profile?.displayTimeZone || "base";
+  const baseTimeZone = getAirportTimeZone(data?.profile?.base);
+  const timeZone = getDisplayTimeZone(timeZonePreference, baseTimeZone);
+  const timeZoneNotice = describeHoursBadge({}, timeZonePreference, {
+    baseIata: data?.profile?.base,
+    baseTimeZone,
+    displayTimeZone: timeZone,
+  });
   const calendarEvents = useMemo(() => {
     if (!Array.isArray(data?.events)) return data?.events || {};
     return data.events.reduce((eventsByDay, event) => {
@@ -105,19 +222,59 @@ export function PublicCalendar({ username }) {
         </form>
       </main>
     );
+  const schedule = { events: calendarEvents, period: schedulePeriod };
+  const onCalendarAction = (action) => {
+    if (action === "toggle-times") {
+      setShowSlabTimes((current) => !current);
+      return;
+    }
+    const Evento = window.CustomEvent || CustomEvent;
+    window.dispatchEvent(new Evento(`calendar:${action}`));
+  };
+
   return (
     <div className="min-h-screen bg-[#F5F6F8] text-slate-950">
-      <CalendarView
-        theme="light"
-        profile={data.profile}
-        schedule={{ events: calendarEvents, period: schedulePeriod }}
-        timeZone={timeZone}
-        onPeriodChange={setSchedulePeriod}
-        includeManualEventsInPdf={data.includeManualEventsInPdf}
-        showRestDayEvents={data.showRestDayEvents}
+      {activeView === "calendar" ? (
+        <CalendarView
+          theme="light"
+          profile={data.profile}
+          schedule={schedule}
+          timeZone={timeZone}
+          timeZonePreference={timeZonePreference}
+          onPeriodChange={setSchedulePeriod}
+          includeManualEventsInPdf={data.includeManualEventsInPdf}
+          showRestDayEvents={data.showRestDayEvents}
+          showSlabTimes={showSlabTimes}
+          onToggleSlabTimes={() => setShowSlabTimes((current) => !current)}
+          publicCalendar
+          readOnly
+        />
+      ) : (
+        <Suspense
+          fallback={<div className="min-h-screen bg-[#F5F6F8]" aria-label="Cargando resumen" />}
+        >
+          <SummaryView
+            schedule={schedule}
+            schedulePeriod={schedulePeriod}
+            timeZone={timeZone}
+            profile={data.profile}
+            onPeriodChange={setSchedulePeriod}
+            reserveBottomNav
+          />
+        </Suspense>
+      )}
+      {activeView === "calendar" && showSlabTimes && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 px-3">
+          <div className="mx-auto max-w-md">
+            <TimeZoneNotice display={timeZoneNotice} preference={timeZonePreference} />
+          </div>
+        </div>
+      )}
+      <PublicCalendarNavigation
+        view={activeView}
+        onViewChange={setActiveView}
         showSlabTimes={showSlabTimes}
-        onToggleSlabTimes={() => setShowSlabTimes((current) => !current)}
-        readOnly
+        onCalendarAction={onCalendarAction}
       />
     </div>
   );

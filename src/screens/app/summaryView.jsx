@@ -426,6 +426,7 @@ export function SummaryView({
   onPeriodChange,
   restCodes = EMPTY_REST_CODES,
   onOpenFreeDays,
+  reserveBottomNav = false,
 }) {
   const period = schedulePeriod || getDateInTimeZone(timeZone);
   // Memoizado: calculateSummary devuelve un Map nuevo en cada llamada, así que
@@ -525,7 +526,7 @@ export function SummaryView({
     setOpenMetricId((current) => (current === id ? null : id));
   };
   return (
-    <div className="mx-auto max-w-[1200px] px-4 pb-24 pt-5 sm:px-6 lg:px-8 lg:pb-8">
+    <div className={`mx-auto max-w-[1200px] px-4 pb-24 pt-5 sm:px-6 lg:px-8 ${reserveBottomNav ? "lg:pb-16" : "lg:pb-8"}`}>
       <header className="flex items-center justify-between gap-2 rounded-[20px] border border-black/[.06] bg-white p-3 dark:border-white/[.08] dark:bg-[#14171A] sm:px-5 sm:py-4">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[.16em] text-slate-400">
