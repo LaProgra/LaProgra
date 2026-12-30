@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { BarChart3, Clock3, Download, Eye, EyeOff } from "lucide-react";
+import { BarChart3, Clock3, Download, Eye, EyeOff, Moon, Sun } from "lucide-react";
 import { LaPrograMark } from "../components/shared";
 import { describeHoursBadge } from "../lib/displayTime";
 import { getAirportTimeZone } from "../importers";
 import { getDisplayTimeZone, getDateInTimeZone } from "../lib/timeZone";
 import { CalendarView } from "./app/calendarView";
 import { TimeZoneNotice } from "./app/appNav";
+import { readThemePreference, writeThemePreference } from "../lib/themePreference";
 
 const SummaryView = lazy(() =>
   import("./app/summaryView").then(({ SummaryView: Component }) => ({
@@ -34,6 +35,8 @@ function PublicCalendarNavigation({
   view,
   onViewChange,
   showSlabTimes,
+  theme,
+  onThemeToggle,
   onCalendarAction,
 }) {
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -58,7 +61,7 @@ function PublicCalendarNavigation({
     <>
       <nav
         aria-label="Navegación del calendario público"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-black/[.08] bg-white/90 px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-black/[.08] bg-white/90 px-3 pb-[max(8px,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl dark:border-white/[.08] dark:bg-[#14171A]/90"
       >
         <div className="mx-auto flex max-w-[1500px] items-center justify-between px-1 sm:px-2 lg:px-4">
           <button
@@ -70,7 +73,7 @@ function PublicCalendarNavigation({
             }
             aria-label={view === "calendar" ? "Acciones del calendario público" : "Volver al calendario"}
             aria-expanded={view === "calendar" && actionsOpen}
-            className="grid h-11 w-11 place-items-center rounded-[14px] transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            className="grid h-11 w-11 place-items-center rounded-[14px] transition hover:bg-black/[.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-white/[.07]"
           >
             <LaPrograMark compact />
           </button>
@@ -97,16 +100,16 @@ function PublicCalendarNavigation({
             role="dialog"
             aria-modal="true"
             aria-label="Acciones del calendario público"
-            className="fixed left-1/2 top-1/2 z-[91] w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 rounded-[22px] border border-black/[.08] bg-white p-3 shadow-2xl"
+            className="fixed left-1/2 top-1/2 z-[91] w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 rounded-[22px] border border-black/[.08] bg-white p-3 shadow-2xl dark:border-white/[.08] dark:bg-[#181B20]"
           >
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setActionsOpen(false);
                   onCalendarAction("download");
                 }}
-                className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100"
+                className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:bg-white/[.06] dark:text-slate-200 dark:hover:bg-white/[.1]"
               >
                 <Download size={19} />Descargar PDF
               </button>
@@ -117,9 +120,18 @@ function PublicCalendarNavigation({
                   onCalendarAction("toggle-times");
                 }}
                 aria-pressed={showSlabTimes}
-                className={`flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] text-[11px] font-semibold transition ${showSlabTimes ? "bg-[#176BFF] text-white" : "bg-slate-50 text-slate-700 hover:bg-slate-100"}`}
+                className={`flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] text-[11px] font-semibold transition ${showSlabTimes ? "bg-[#176BFF] text-white" : "bg-slate-50 text-slate-700 hover:bg-slate-100 dark:bg-white/[.06] dark:text-slate-200 dark:hover:bg-white/[.1]"}`}
               >
                 <Clock3 size={19} />Horarios
+              </button>
+              <button
+                type="button"
+                onClick={onThemeToggle}
+                aria-label={theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
+                className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-[15px] bg-slate-50 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 dark:bg-white/[.06] dark:text-slate-200 dark:hover:bg-white/[.1]"
+              >
+                {theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
+                {theme === "dark" ? "Modo claro" : "Modo oscuro"}
               </button>
             </div>
           </section>
@@ -138,6 +150,9 @@ export function PublicCalendar({ username }) {
   const [loading, setLoading] = useState(false);
   const [showSlabTimes, setShowSlabTimes] = useState(false);
   const [activeView, setActiveView] = useState("calendar");
+  const [theme, setTheme] = useState(readThemePreference);
+  useEffect(() => writeThemePreference(theme), [theme]);
+  const toggleTheme = () => setTheme((current) => current === "dark" ? "light" : "dark");
   const submit = async (event) => {
     event.preventDefault();
     if (pin.length !== 8) return setError("Introduce un PIN de 8 dígitos.");
@@ -183,13 +198,13 @@ export function PublicCalendar({ username }) {
 
   if (!data)
     return (
-      <main className="grid min-h-screen place-items-center bg-[#F5F6F8] px-5 text-slate-950">
+      <main className={`${theme === "dark" ? "dark" : ""} grid min-h-screen place-items-center bg-[#F5F6F8] px-5 text-slate-950 dark:bg-[#090B10] dark:text-white`}>
         <form
           onSubmit={submit}
-          className="w-full max-w-sm rounded-[22px] bg-white p-6 shadow-sm"
+          className="w-full max-w-sm rounded-[22px] bg-white p-6 shadow-sm dark:bg-[#14171A]"
         >
           <h1 className="text-2xl font-semibold">Calendario de @{username}</h1>
-          <p className="mt-2 text-sm text-slate-500">
+          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
             Introduce el PIN para continuar.
           </p>
           <div className="relative mt-5">
@@ -201,7 +216,7 @@ export function PublicCalendar({ username }) {
               maxLength={8}
               value={pin}
               onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))}
-              className="min-h-12 w-full rounded-[12px] border border-black/10 px-3 pr-12 text-center text-xl tracking-[.4em] outline-none focus:border-blue-500"
+              className="min-h-12 w-full rounded-[12px] border border-black/10 bg-white px-3 pr-12 text-center text-xl tracking-[.4em] outline-none focus:border-blue-500 dark:border-white/10 dark:bg-white/[.05]"
               aria-label="PIN"
             />
             <button
@@ -235,10 +250,10 @@ export function PublicCalendar({ username }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F5F6F8] text-slate-950">
+    <div className={`${theme === "dark" ? "dark" : ""} ${activeView === "calendar" ? "h-[100dvh] overflow-hidden" : "min-h-screen overflow-y-auto"} bg-[#F5F6F8] text-slate-950 dark:bg-[#090B10] dark:text-white`}>
       {activeView === "calendar" ? (
         <CalendarView
-          theme="light"
+          theme={theme}
           profile={data.profile}
           schedule={schedule}
           timeZone={timeZone}
@@ -253,7 +268,7 @@ export function PublicCalendar({ username }) {
         />
       ) : (
         <Suspense
-          fallback={<div className="min-h-screen bg-[#F5F6F8]" aria-label="Cargando resumen" />}
+          fallback={<div className="min-h-screen bg-[#F5F6F8] dark:bg-[#090B10]" aria-label="Cargando resumen" />}
         >
           <SummaryView
             schedule={schedule}
@@ -276,6 +291,8 @@ export function PublicCalendar({ username }) {
         view={activeView}
         onViewChange={setActiveView}
         showSlabTimes={showSlabTimes}
+        theme={theme}
+        onThemeToggle={toggleTheme}
         onCalendarAction={onCalendarAction}
       />
     </div>

@@ -7,7 +7,7 @@ vi.mock("../app/calendarView.jsx", async () => {
     CalendarView: (props) =>
       React.createElement(
         "section",
-        { "data-testid": "calendar" },
+        { "data-testid": "calendar", "data-theme": props.theme },
         React.createElement(
           "output",
           { "data-testid": "period" },
@@ -159,7 +159,18 @@ describe("calendario público", () => {
     });
     expect(container.textContent).toContain("Descargar PDF");
     expect(container.textContent).toContain("Horarios");
+    expect(container.querySelector('[data-testid="calendar"]').dataset.theme).toBe("light");
     expect(hasForbiddenAction()).toBe(false);
+
+    await act(async () => {
+      container.querySelector('[aria-label="Cambiar a modo oscuro"]').click();
+    });
+    expect(container.querySelector('[data-testid="calendar"]').dataset.theme).toBe("dark");
+    expect(container.querySelector('[aria-label="Cambiar a modo claro"]')).toBeTruthy();
+    await act(async () => {
+      container.querySelector('[aria-label="Cambiar a modo claro"]').click();
+    });
+    expect(container.querySelector('[data-testid="calendar"]').dataset.theme).toBe("light");
 
     const downloaded = vi.fn();
     window.addEventListener("calendar:download", downloaded, { once: true });
