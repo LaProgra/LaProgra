@@ -19,6 +19,16 @@ vi.mock("../app/calendarView.jsx", async () => {
           Object.keys(props.schedule.events).join(","),
         ),
         React.createElement(
+          "output",
+          { "data-testid": "hours-visible" },
+          String(props.showSlabTimes),
+        ),
+        React.createElement(
+          "output",
+          { "data-testid": "read-only" },
+          String(props.readOnly),
+        ),
+        React.createElement(
           "button",
           {
             type: "button",
@@ -30,6 +40,18 @@ vi.mock("../app/calendarView.jsx", async () => {
           },
           "Mes anterior",
         ),
+      ),
+  };
+});
+
+vi.mock("../app/summaryView.jsx", async () => {
+  const React = await import("react");
+  return {
+    SummaryView: (props) =>
+      React.createElement(
+        "section",
+        { "data-testid": "public-summary" },
+        `${props.schedulePeriod.year}-${props.schedulePeriod.month}`,
       ),
   };
 });
@@ -105,6 +127,60 @@ describe("calendario público", () => {
       new dom.window.MouseEvent("click", { bubbles: true }),
     ));
     expect(pinInput.type).toBe("password");
+  });
+
+  it("ofrece solo navegación y acciones públicas después de validar el PIN", async () => {
+    await act(async () => root.render(React.createElement(PublicCalendar, { username: "ana" })));
+    const pinInput = container.querySelector('input[aria-label="PIN"]');
+    Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(pinInput, "12345678");
+    await act(async () => {
+      pinInput.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+      pinInput.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+      container.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('[data-testid="read-only"]').textContent).toBe("true");
+    expect(container.querySelector('[aria-label="Navegación del calendario público"]')).toBeTruthy();
+    const forbidden = /crear|amigos|ajustes|cerrar sesi[oó]n/i;
+    const hasForbiddenAction = () =>
+      [...container.querySelectorAll("button")].some((button) =>
+        forbidden.test(`${button.textContent} ${button.getAttribute("aria-label") || ""}`),
+      );
+    expect(hasForbiddenAction()).toBe(false);
+
+    await act(async () => {
+      container.querySelector('[aria-label="Acciones del calendario público"]').click();
+    });
+    expect(container.textContent).toContain("Descargar PDF");
+    expect(container.textContent).toContain("Horarios");
+    expect(hasForbiddenAction()).toBe(false);
+
+    const downloaded = vi.fn();
+    window.addEventListener("calendar:download", downloaded, { once: true });
+    await act(async () => {
+      [...container.querySelectorAll("button")].find((button) => button.textContent.includes("Descargar PDF")).click();
+    });
+    expect(downloaded).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      container.querySelector('[aria-label="Acciones del calendario público"]').click();
+    });
+    await act(async () => {
+      [...container.querySelectorAll("button")].find((button) => button.textContent.includes("Horarios")).click();
+    });
+    expect(container.querySelector('[data-testid="hours-visible"]').textContent).toBe("true");
+    expect(container.querySelector('[role="status"]')).toBeTruthy();
+
+    await act(async () => {
+      container.querySelector('[aria-label="Abrir resumen público"]').click();
+    });
+    expect(container.querySelector('[data-testid="public-summary"]')).toBeTruthy();
+    expect(hasForbiddenAction()).toBe(false);
+    await act(async () => {
+      container.querySelector('[aria-label="Volver al calendario"]').click();
+    });
+    expect(container.querySelector('[data-testid="calendar"]')).toBeTruthy();
   });
 
   it("muestra el mes actual y permite cambiar meses al abrir el calendario", async () => {
