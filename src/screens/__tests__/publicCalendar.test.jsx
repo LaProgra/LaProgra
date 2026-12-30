@@ -56,7 +56,12 @@ vi.mock("../app/summaryView.jsx", async () => {
   };
 });
 
-vi.mock("../../importers", () => ({ getAirportTimeZone: () => "UTC" }));
+vi.mock("../../importers", () => ({
+  getAirportTimeZone: (iata) => {
+    if (!iata) throw new Error("Se necesita el IATA base");
+    return "UTC";
+  },
+}));
 
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {
   url: "https://app.test/user/ana",
