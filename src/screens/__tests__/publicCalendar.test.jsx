@@ -166,6 +166,8 @@ describe("calendario público", () => {
       container.querySelector('[aria-label="Cambiar a modo oscuro"]').click();
     });
     expect(container.querySelector('[data-testid="calendar"]').dataset.theme).toBe("dark");
+    expect(container.querySelector(".dark")).toBeTruthy();
+    expect(container.querySelector('[aria-label="Navegación del calendario público"]').className).toContain("dark:bg-[#14171A]/90");
     expect(container.querySelector('[aria-label="Cambiar a modo claro"]')).toBeTruthy();
     await act(async () => {
       container.querySelector('[aria-label="Cambiar a modo claro"]').click();
