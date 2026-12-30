@@ -147,7 +147,8 @@ export function PublicCalendar({ username }) {
       const calendarData = await verifyCalendar(username, pin);
       const timeZonePreference =
         calendarData.timeZone || calendarData.profile?.displayTimeZone || "base";
-      const baseTimeZone = getAirportTimeZone(calendarData.profile?.base);
+      const baseIata = calendarData.profile?.base;
+      const baseTimeZone = baseIata ? getAirportTimeZone(baseIata) : "";
       const displayTimeZone = getDisplayTimeZone(
         timeZonePreference,
         baseTimeZone,
@@ -163,7 +164,8 @@ export function PublicCalendar({ username }) {
   };
   const timeZonePreference =
     data?.timeZone || data?.profile?.displayTimeZone || "base";
-  const baseTimeZone = getAirportTimeZone(data?.profile?.base);
+  const baseIata = data?.profile?.base;
+  const baseTimeZone = baseIata ? getAirportTimeZone(baseIata) : "";
   const timeZone = getDisplayTimeZone(timeZonePreference, baseTimeZone);
   const timeZoneNotice = describeHoursBadge({}, timeZonePreference, {
     baseIata: data?.profile?.base,
