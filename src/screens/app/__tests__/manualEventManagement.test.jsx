@@ -92,6 +92,36 @@ describe("edición y eliminación de eventos manuales", () => {
     });
   }
 
+  it("el calendario aprovecha el hueco inferior cuando Horarios está apagado", async () => {
+    const calendar = container.firstElementChild;
+    expect(calendar.className).toContain(
+      "pb-[calc(64px+env(safe-area-inset-bottom))]",
+    );
+
+    await act(async () => {
+      root.render(
+        React.createElement(CalendarView, {
+          theme: "light",
+          profile: { base: "MAD", displayTimeZone: "base" },
+          schedule: {
+            events: { [event.day]: [event] },
+            period: { month: event.month, year: event.year },
+          },
+          timeZone: "Europe/Madrid",
+          timeZonePreference: "base",
+          showSlabTimes: true,
+          currentUserId: "user-1",
+          onAddManualEvent: async () => {},
+          onUpdateManualEvent,
+          onDeleteManualEvent,
+        }),
+      );
+    });
+
+    expect(container.firstElementChild.className).toContain("pb-24");
+    expect(container.firstElementChild.className).toContain("lg:pb-8");
+  });
+
   it("abre el editor con los datos actuales y guarda el mismo evento", async () => {
     await openEvent();
     const editButton = [...container.querySelectorAll("button")].find((button) =>

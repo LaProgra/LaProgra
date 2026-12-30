@@ -643,7 +643,12 @@ export function CalendarView({
   });
 
   return (
-    <div className="mx-auto flex h-[100dvh] min-h-0 max-w-[1500px] flex-col overflow-hidden px-3 pb-24 pt-3 sm:px-5 lg:px-7 lg:pb-8 lg:pt-5">
+    // En compacto, la reserva inferior se reduce cuando Horarios está apagado,
+    // para que el calendario aproveche ese hueco; al activarlo se conserva el
+    // espacio de la franja horaria. En escritorio sigue aplicando lg:pb-8.
+    <div
+      className={`mx-auto flex h-[100dvh] min-h-0 max-w-[1500px] flex-col overflow-hidden px-3 ${showSlabTimes ? "pb-24" : "pb-[calc(64px+env(safe-area-inset-bottom))]"} pt-3 sm:px-5 lg:px-7 lg:pb-8 lg:pt-5`}
+    >
       <div ref={view === "agenda" ? agendaHeaderRef : undefined} className={`shrink-0 ${view === "agenda" ? "sticky top-0 z-20 -mx-3 bg-[#F5F6F8] px-3 pb-2 pt-3 dark:bg-[#090B10] sm:-mx-5 sm:px-5 lg:-mx-7 lg:px-7" : ""}`}>
         {/* Sin el aviso de zona encima: ahora vive en AppNav, así que aquí no
             hay nada que empuje el mes hacia abajo. */}
