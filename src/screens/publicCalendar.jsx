@@ -82,7 +82,7 @@ function PublicCalendarNavigation({
             onClick={() => onViewChange("summary")}
             aria-label="Abrir resumen público"
             aria-pressed={view === "summary"}
-            className={`grid h-11 w-11 place-items-center rounded-[14px] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${view === "summary" ? "bg-blue-50 text-[#176BFF]" : "hover:bg-black/[.05]"}`}
+            className={`grid h-11 w-11 place-items-center rounded-[14px] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${view === "summary" ? "bg-blue-50 text-[#176BFF] dark:bg-blue-500/15 dark:text-blue-300" : "hover:bg-black/[.05] dark:hover:bg-white/[.07]"}`}
           >
             <BarChart3 size={22} />
           </button>
@@ -198,7 +198,8 @@ export function PublicCalendar({ username }) {
 
   if (!data)
     return (
-      <main className={`${theme === "dark" ? "dark" : ""} grid min-h-screen place-items-center bg-[#F5F6F8] px-5 text-slate-950 dark:bg-[#090B10] dark:text-white`}>
+      <div className={theme === "dark" ? "dark" : ""}>
+        <main className={`grid min-h-screen place-items-center px-5 ${theme === "dark" ? "bg-[#090B10] text-white" : "bg-[#F5F6F8] text-slate-950"}`}>
         <form
           onSubmit={submit}
           className="w-full max-w-sm rounded-[22px] bg-white p-6 shadow-sm dark:bg-[#14171A]"
@@ -237,7 +238,8 @@ export function PublicCalendar({ username }) {
           </button>
           {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
         </form>
-      </main>
+        </main>
+      </div>
     );
   const schedule = { events: calendarEvents, period: schedulePeriod };
   const onCalendarAction = (action) => {
@@ -250,7 +252,9 @@ export function PublicCalendar({ username }) {
   };
 
   return (
-    <div className={`${theme === "dark" ? "dark" : ""} ${activeView === "calendar" ? "h-[100dvh] overflow-hidden" : "min-h-screen overflow-y-auto"} bg-[#F5F6F8] text-slate-950 dark:bg-[#090B10] dark:text-white`}>
+    <div className={theme === "dark" ? "dark" : ""}>
+      {/* El tema oscuro va en un antepasado para que dark:* afecte a toda la vista. */}
+      <div className={`${activeView === "calendar" ? "h-[100dvh] overflow-hidden" : "min-h-screen overflow-y-auto"} ${theme === "dark" ? "bg-[#090B10] text-white" : "bg-[#F5F6F8] text-slate-950"}`}>
       {activeView === "calendar" ? (
         <CalendarView
           theme={theme}
@@ -295,6 +299,7 @@ export function PublicCalendar({ username }) {
         onThemeToggle={toggleTheme}
         onCalendarAction={onCalendarAction}
       />
+      </div>
     </div>
   );
 }
