@@ -92,11 +92,17 @@ describe("edición y eliminación de eventos manuales", () => {
     });
   }
 
-  it("el calendario aprovecha el hueco inferior cuando Horarios está apagado", async () => {
+  it("el mes crece con sus slabs y deja scroll interno si alcanza el límite", async () => {
     const calendar = container.firstElementChild;
     expect(calendar.className).toContain(
       "pb-[calc(64px+env(safe-area-inset-bottom))]",
     );
+    const monthPanel = calendar.querySelector("section.mt-4");
+    expect(monthPanel.className).toContain("flex-[0_1_auto]");
+    expect(monthPanel.className).toContain("lg:flex-1");
+    const monthScroller = monthPanel.querySelector(".overflow-y-auto");
+    expect(monthScroller.className).toContain("flex-[0_1_auto]");
+    expect(monthScroller.className).toContain("lg:flex-1");
 
     await act(async () => {
       root.render(

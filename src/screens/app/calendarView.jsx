@@ -758,7 +758,7 @@ export function CalendarView({
         <motion.section
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-black/[.07] bg-white shadow-sm dark:border-white/[.08] dark:bg-[#14171A] sm:rounded-[22px]"
+          className="mt-4 flex min-h-0 flex-[0_1_auto] flex-col overflow-hidden rounded-[18px] border border-black/[.07] bg-white shadow-sm dark:border-white/[.08] dark:bg-[#14171A] sm:rounded-[22px] lg:flex-1"
         >
           <div className="grid grid-cols-7 border-b border-black/[.06] dark:border-white/[.07]">
             {weekdays.map((day, index) => (
@@ -771,7 +771,7 @@ export function CalendarView({
               </div>
             ))}
           </div>
-          <div ref={monthScrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div ref={monthScrollRef} className="min-h-0 flex-[0_1_auto] overflow-y-auto overscroll-contain lg:flex-1">
             <div className="grid grid-cols-7">
               {monthDays.map((day, index) => {
                 // Solo en la rejilla del mes: la agenda tiene su propia forma.
