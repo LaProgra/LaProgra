@@ -7,6 +7,7 @@ import {
   Download,
   Globe2,
   Pencil,
+  Plane,
   Plus,
   Settings,
   Trash2,
@@ -32,6 +33,11 @@ import { MatchDayCell } from "./matchCalendar";
 import { DayTimeline } from "./dayTimeline";
 import { FriendPicker } from "./friendPicker";
 import { buildCalendarEvents } from "./matchCalendar";
+import {
+  getActiveFlightNumber,
+  getFlightRadarUrl,
+  getNextFlightStatusChange,
+} from "../../lib/flightStatus";
 import { ProfileMenuMark } from "../../components/shared";
 import {
   getEventDayIndicator,
@@ -190,7 +196,9 @@ export function Slab({
   showTime = false,
   timeZone,
   timeZonePreference = "base",
+  now = Date.now(),
 }) {
+  const activeFlightNumber = getActiveFlightNumber(event, now);
   // Un tipo desconocido no debe romper el calendario: se pinta como manual.
   const s =
     activityStyles[event.situated ? "situated" : event.type] ||
@@ -224,7 +232,8 @@ export function Slab({
   return (
     <button
       onClick={onClick}
-      className={`slab flex w-full flex-col justify-center overflow-hidden rounded-[8px] border px-0.5 py-1 text-center transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${showsTime ? "min-h-[36px]" : "min-h-[22px]"} ${slabStyle}`}
+      className={`slab flex w-full flex-col justify-center overflow-hidden rounded-[8px] border px-0.5 py-1 text-center transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${showsTime ? "min-h-[36px]" : "min-h-[22px]"} ${slabStyle} ${activeFlightNumber ? "ring-2 ring-emerald-500 ring-offset-1 ring-offset-white shadow-md dark:ring-emerald-400 dark:ring-offset-[#14171A]" : ""}`}
+      data-in-flight={activeFlightNumber ? "true" : undefined}
       style={customColorStyle}
     >
       <div className="slab__label whitespace-nowrap font-extrabold leading-tight tracking-wide">
@@ -256,6 +265,7 @@ function CalendarDay({
   showSlabTimes,
   timeZone,
   timeZonePreference,
+  now,
   onSelect,
 }) {
   const day = date?.day;
@@ -283,6 +293,7 @@ function CalendarDay({
                 showTime={showSlabTimes}
                 timeZone={timeZone}
                 timeZonePreference={timeZonePreference}
+                now={now}
                 onClick={() => onSelect({ ...event, day, month: date.month, year: date.year })}
               />
             ))}
@@ -348,8 +359,10 @@ export function CalendarView({
   const agendaDayRefs = useRef(new Map());
   const agendaHeaderRef = useRef(null);
   const hasMountedRef = useRef(false);
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
 
   const selectedAirlineName = getAirlineNameFromFlightNumber(selected?.flightNumber);
+  const activeSelectedFlightNumber = getActiveFlightNumber(selected, currentTime);
   const deleteSelectedManualEvent = async () => {
     if (!selected?.id || !onDeleteManualEvent) return;
     if (!window.confirm(`¿Eliminar «${selected.label}»? Esta acción no se puede deshacer.`)) return;
@@ -568,6 +581,18 @@ export function CalendarView({
       return leftTime - rightTime;
     });
   });
+  const nextFlightStatusChange = getNextFlightStatusChange(
+    Object.values(eventsByVisibleDay).flat(),
+    currentTime,
+  );
+  useEffect(() => {
+    if (nextFlightStatusChange === null) return undefined;
+    const timeout = window.setTimeout(
+      () => setCurrentTime(Date.now()),
+      Math.max(0, nextFlightStatusChange - Date.now() + 1),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [nextFlightStatusChange]);
 
   /* Las coincidencias, colocadas en la rejilla del mes. Es la misma rejilla
    * que el modo actividades: solo cambia lo que se dibuja dentro de la
@@ -841,6 +866,7 @@ export function CalendarView({
                   showSlabTimes={showSlabTimes}
                   timeZone={timeZone}
                   timeZonePreference={preferencia}
+                  now={currentTime}
                   onSelect={setSelected}
                 />
                 );
@@ -886,6 +912,7 @@ export function CalendarView({
                       showTime={showSlabTimes}
                       timeZone={timeZone}
                       timeZonePreference={preferencia}
+                      now={currentTime}
                       onClick={() => setSelected({ ...event, day })}
                     />
                   )) : <p className="py-1 text-sm text-slate-400">Sin eventos</p>}
@@ -916,6 +943,17 @@ export function CalendarView({
             <div className="flex items-start justify-between">
               <div>
                 <div className="flex flex-wrap gap-2">
+                  {activeSelectedFlightNumber && (
+                    <a
+                      href={getFlightRadarUrl(activeSelectedFlightNumber)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`¡Volando! Seguir ${activeSelectedFlightNumber} en FlightRadar24`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-800 shadow-sm transition hover:bg-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-emerald-400/30 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:bg-emerald-900/70"
+                    >
+                      <Plane size={13} aria-hidden="true" />¡Volando!
+                    </a>
+                  )}
                   {!selected.flightNumber?.includes("TAXI") && (
                     <div
                       className={`inline-flex rounded-lg px-2 py-1 text-xs font-bold ${theme === "dark" ? (activityStyles[selected.type] || activityStyles.manual).dark : (activityStyles[selected.type] || activityStyles.manual).light}`}
