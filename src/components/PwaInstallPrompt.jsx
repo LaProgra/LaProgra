@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Download, MoreHorizontal, Share, X } from "lucide-react";
 import {
   isPwaInstalled,
-  savePublicPwaStartPath,
   subscribeToInstallPrompt,
   takeInstallPrompt,
 } from "../lib/pwaInstall";
@@ -33,7 +32,7 @@ function wasDismissedRecently() {
 
 export function PwaInstallPrompt({
   theme = "light",
-  publicStartPath = "",
+  appName = "LaProgra",
   aboveBottomNav = false,
 }) {
   const [canInstall, setCanInstall] = useState(false);
@@ -71,9 +70,6 @@ export function PwaInstallPrompt({
   };
 
   const install = async () => {
-    // iOS no ofrece beforeinstallprompt; guarda la ruta al iniciar el flujo
-    // para que el icono añadido desde un calendario público vuelva a él.
-    savePublicPwaStartPath(publicStartPath);
     if (appleMobile || !canInstall) {
       setInstructionsOpen(true);
       return;
@@ -86,10 +82,7 @@ export function PwaInstallPrompt({
     try {
       await promptEvent.prompt();
       const choice = await promptEvent.userChoice;
-      if (choice?.outcome === "accepted") {
-        savePublicPwaStartPath(publicStartPath);
-        setInstalled(true);
-      }
+      if (choice?.outcome === "accepted") setInstalled(true);
     } catch {
       // Si el navegador cierra o rechaza el diálogo, no se interrumpe la app.
     }
@@ -104,7 +97,7 @@ export function PwaInstallPrompt({
   return (
     <>
       <aside
-        aria-label="Instalar LaProgra"
+        aria-label={`Instalar ${appName}`}
         className={`fixed inset-x-3 ${position} z-[70] mx-auto max-w-md lg:hidden ${
           dark
             ? "border-white/[.1] bg-[#181B20] text-white"
@@ -116,7 +109,7 @@ export function PwaInstallPrompt({
             <Download size={19} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">Instala LaProgra en tu móvil</p>
+            <p className="text-sm font-semibold">Instala {appName} en tu móvil</p>
             <p className={`mt-0.5 text-xs ${dark ? "text-slate-300" : "text-slate-500"}`}>
               Ábrela desde tu pantalla de inicio.
             </p>
@@ -153,7 +146,7 @@ export function PwaInstallPrompt({
                   {appleMobile ? <Share size={19} aria-hidden="true" /> : <MoreHorizontal size={19} aria-hidden="true" />}
                 </span>
                 <h2 id="pwa-install-title" className="text-lg font-semibold">
-                  Añade LaProgra a inicio
+                  Añade {appName} a inicio
                 </h2>
               </div>
               <button

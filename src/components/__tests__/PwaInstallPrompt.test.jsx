@@ -43,7 +43,7 @@ describe("instalación de LaProgra en el móvil", () => {
     container.remove();
   });
 
-  it("usa el aviso de instalación del navegador y recuerda la ruta pública", async () => {
+  it("usa el aviso de instalación del navegador y oculta el aviso al aceptar", async () => {
     const prompt = vi.fn().mockResolvedValue(undefined);
     const installEvent = new dom.window.Event("beforeinstallprompt", {
       cancelable: true,
@@ -56,7 +56,6 @@ describe("instalación de LaProgra en el móvil", () => {
       root.render(
         React.createElement(PwaInstallPrompt, {
           theme: "light",
-          publicStartPath: "/user/ana",
           aboveBottomNav: true,
         }),
       );
@@ -70,7 +69,7 @@ describe("instalación de LaProgra en el móvil", () => {
 
     await act(async () => installButton.click());
     expect(prompt).toHaveBeenCalledOnce();
-    expect(window.localStorage.getItem("laprograma-pwa-public-start")).toBe("/user/ana");
+    expect(container.querySelector("aside")).toBeNull();
   });
 
   it("explica cómo añadirla desde Safari en iPhone", async () => {
@@ -80,12 +79,7 @@ describe("instalación de LaProgra en el móvil", () => {
     });
 
     await act(async () => {
-      root.render(
-        React.createElement(PwaInstallPrompt, {
-          theme: "dark",
-          publicStartPath: "/user/ana",
-        }),
-      );
+      root.render(React.createElement(PwaInstallPrompt, { theme: "dark", appName: "@ana" }));
     });
 
     const howButton = [...container.querySelectorAll("button")].find(
@@ -98,6 +92,6 @@ describe("instalación de LaProgra en el móvil", () => {
       "Añadir a pantalla de inicio",
     );
     expect(container.querySelector('[role="dialog"]')?.textContent).toContain("Safari");
-    expect(window.localStorage.getItem("laprograma-pwa-public-start")).toBe("/user/ana");
+    expect(container.querySelector("h2")?.textContent).toContain("@ana");
   });
 });
