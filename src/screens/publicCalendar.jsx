@@ -7,6 +7,7 @@ import { getDisplayTimeZone, getDateInTimeZone } from "../lib/timeZone";
 import { CalendarView } from "./app/calendarView";
 import { TimeZoneNotice } from "./app/appNav";
 import { readThemePreference, writeThemePreference } from "../lib/themePreference";
+import { PwaInstallPrompt } from "../components/PwaInstallPrompt";
 
 const SummaryView = lazy(() =>
   import("./app/summaryView").then(({ SummaryView: Component }) => ({
@@ -239,6 +240,10 @@ export function PublicCalendar({ username }) {
           {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
         </form>
         </main>
+        <PwaInstallPrompt
+          theme={theme}
+          publicStartPath={window.location.pathname}
+        />
       </div>
     );
   const schedule = { events: calendarEvents, period: schedulePeriod };
@@ -298,6 +303,11 @@ export function PublicCalendar({ username }) {
         theme={theme}
         onThemeToggle={toggleTheme}
         onCalendarAction={onCalendarAction}
+      />
+      <PwaInstallPrompt
+        theme={theme}
+        publicStartPath={window.location.pathname}
+        aboveBottomNav
       />
       </div>
     </div>
