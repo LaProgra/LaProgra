@@ -538,7 +538,7 @@ function FriendsScreen({
                     color={friendActivityColors[friend.id]}
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">
+                    <span className="block truncate font-semibold text-slate-900 dark:text-white">
                       @{friend.username}
                     </span>
                     <span className="block truncate text-xs text-slate-500 dark:text-slate-400">

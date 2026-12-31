@@ -125,6 +125,11 @@ describe("el panel de Amigos", () => {
     );
     expect(avatar).toBeTruthy();
     expect(avatar.style.backgroundColor).toBe("rgb(18, 58, 188)");
+
+    const username = [...container.querySelectorAll("span")].find(
+      (element) => element.textContent.trim() === "@ana",
+    );
+    expect(username?.className).toContain("dark:text-white");
   });
 
   it("abre el modal de añadir amistad sin provocar un error de render", async () => {
