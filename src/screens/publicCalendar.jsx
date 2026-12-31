@@ -153,6 +153,18 @@ export function PublicCalendar({ username }) {
   const [activeView, setActiveView] = useState("calendar");
   const [theme, setTheme] = useState(readThemePreference);
   useEffect(() => writeThemePreference(theme), [theme]);
+  useEffect(() => {
+    const previousTitle = document.title;
+    const titleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    const previousMetaTitle = titleMeta?.content;
+    const publicAppTitle = `@${username}`;
+    document.title = `${publicAppTitle} · LaProgra`;
+    if (titleMeta) titleMeta.content = publicAppTitle;
+    return () => {
+      document.title = previousTitle;
+      if (titleMeta && previousMetaTitle !== undefined) titleMeta.content = previousMetaTitle;
+    };
+  }, [username]);
   const toggleTheme = () => setTheme((current) => current === "dark" ? "light" : "dark");
   const submit = async (event) => {
     event.preventDefault();
@@ -240,10 +252,7 @@ export function PublicCalendar({ username }) {
           {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
         </form>
         </main>
-        <PwaInstallPrompt
-          theme={theme}
-          publicStartPath={window.location.pathname}
-        />
+        <PwaInstallPrompt theme={theme} appName={`@${username}`} />
       </div>
     );
   const schedule = { events: calendarEvents, period: schedulePeriod };
@@ -304,11 +313,7 @@ export function PublicCalendar({ username }) {
         onThemeToggle={toggleTheme}
         onCalendarAction={onCalendarAction}
       />
-      <PwaInstallPrompt
-        theme={theme}
-        publicStartPath={window.location.pathname}
-        aboveBottomNav
-      />
+      <PwaInstallPrompt theme={theme} appName={`@${username}`} aboveBottomNav />
       </div>
     </div>
   );
