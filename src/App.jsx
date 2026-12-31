@@ -44,6 +44,7 @@ import { getCalendarGridMonths } from "./lib/matchCalendar";
 import { readThemePreference, writeThemePreference } from "./lib/themePreference";
 import { PublicCalendar } from "./screens/publicCalendar";
 import { FreeDaysView } from "./screens/app/freeDaysView";
+import { PwaInstallPrompt } from "./components/PwaInstallPrompt";
 
 export default function App() {
   const publicUsername =
@@ -692,6 +693,7 @@ export default function App() {
           </section>
         </div>
       )}
+      <PwaInstallPrompt theme={theme} aboveBottomNav={screen === "app"} />
     </div>
   );
 }
